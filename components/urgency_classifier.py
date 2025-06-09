@@ -1,8 +1,6 @@
-# components/urgency_classifier.py
-
 import re
 
-# Define basic keyword lists (expand as needed)
+# Define basic keyword lists
 CATEGORY_KEYWORDS = {
     "Medical": [
         "heart", "attack", "ambulance", "injury", "unconscious", "bleeding", "stroke",

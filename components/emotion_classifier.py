@@ -1,5 +1,3 @@
-# components/emotion_classifier.py
-
 EMOTIONS = ["Neutral", "Angry", "Fear", "Distress", "Happy", "Sad"]
 
 # Hardcoded test emotion probabilities per audio file

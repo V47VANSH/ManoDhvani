@@ -1,5 +1,3 @@
-# components/log_manager.py
-
 import pandas as pd
 import streamlit as st
 import os
@@ -12,13 +10,13 @@ def initialize_log():
     if not os.path.exists(LOG_PATH) or os.path.getsize(LOG_PATH) == 0:
         df = pd.DataFrame(columns=[
             "Timestamp", "Filename", "Emotion", "Confidence", 
-            "Urgency_Level", "Urgency_Category", "Urgency_Percentage" "Transcript"
+            "Urgency_Level", "Urgency_Category", "Urgency_Percentage", "Transcript"
         ])
         df.to_csv(LOG_PATH, index=False)
 
 initialize_log()
 
-def save_to_log(filename, emotion, confidence, urgency_label, category, percentage, transcripted_text):
+def save_to_log(filename, emotion, confidence, urgency_level, category, percentage, transcripted_text):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     new_entry = pd.DataFrame([{
@@ -26,7 +24,7 @@ def save_to_log(filename, emotion, confidence, urgency_label, category, percenta
         "Filename": filename,
         "Emotion": emotion,
         "Confidence": round(confidence, 2),
-        "Urgency_Level": urgency_label,
+        "Urgency_Level": urgency_level,
         "Urgency_Category": category,
         "Urgency_Percentage": round(percentage, 2),
         "Transcript": transcripted_text.strip()

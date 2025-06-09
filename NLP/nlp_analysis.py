@@ -24,11 +24,11 @@ def calculate_urgency(text):
     percentage = (score / max_score) * 100
 
     if percentage >= 66:
-        urgency_label = "High Urgency"
+        urgency_level = "High Urgency"
     elif percentage >= 33:
-        urgency_label = "Medium Urgency"
+        urgency_level = "Medium Urgency"
     else:
-        urgency_label = "Low Urgency"
+        urgency_level = "Low Urgency"
 
-    return percentage, urgency_label
+    return percentage, urgency_level
 
