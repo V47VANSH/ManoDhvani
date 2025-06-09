@@ -15,4 +15,13 @@ dependencies = [
     "numpy>=2.2.5",
     "praat-parselmouth>=0.4.5",
     "opensmile>=2.5.1",
+    "accelerate>=1.7.0",
+    "bitsandbytes>=0.46.0",
+    "langchain-ollama>=0.3.3",
+    "langchain-core>=0.3.64",
+    "googletrans>=4.0.2",
+    "indic-transliteration>=2.3.69",
+    "streamlit>=1.45.1",
+    "streamlit-webrtc>=0.62.4",
+    "matplotlib>=3.10.3",
 ]
