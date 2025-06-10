@@ -172,27 +172,30 @@ def data_preprocessing(y, sr):
 
 
 
-# def extract_features_from_directory(directory):
-#     all_features = []
-#     for filename in os.listdir(directory):
-#         if filename.endswith('.wav'):
-#             audio_path = os.path.join(directory, filename)
-#             y , sr = sf.read(audio_path, always_2d=False)
-#             features_opsm = extract_features_opsm(y, sr)
-#             features = extract_features(y, sr)
-#             X_real, X_imag = complex_fft(y, sr)
-#             sta_lta = compute_sta_lta(y, sr)
-#             # Add filename as a column for identification
-#             # features['filename'] = os.path.basename(audio_path)
-#             # all_features.append(features)
+def extract_features_from_directory(directory):
+    all_features = []
+    for filename in os.listdir(directory):
+        if filename.endswith('.wav'):
+            audio_path = os.path.join(directory, filename)
+            y , sr = sf.read(audio_path, always_2d=False)
+            features_opsm = extract_features_opsm(y, sr)
+            print(f"Extracting features from {filename}...")
+            # Add filename as a column for identification
+            features_opsm['filename'] = filename
+            # Move filename to first column
+            cols = features_opsm.columns.tolist()
+            cols = ['filename'] + [col for col in cols if col != 'filename']
+            features_opsm = features_opsm[cols]
+            all_features.append(features_opsm)
     
-#     # Concatenate all DataFrames in the list
-#     # if all_features:
-#     #     return pd.concat(all_features, ignore_index=True)
-#     # else:
-#     return pd.DataFrame(all_features)  # Return empty DataFrame if no files were processed
+    # Concatenate all DataFrames in the list
+    if all_features:
+        return pd.concat(all_features, ignore_index=True)
+    else:
+        return pd.DataFrame()  # Return empty DataFrame if no files were processed
 
 # # # Example usage
-# # audio_directory = 'Audio files'
-# # features_df = extract_features_from_directory(audio_directory)
-# # features_df.to_csv('audio_ggaas.csv', index=False)
+audio_directory = 'AudioWAV' \
+''
+features_df = extract_features_from_directory(audio_directory)
+features_df.to_csv('audio_ggaas.csv', index=False)

@@ -24,4 +24,6 @@ dependencies = [
     "streamlit>=1.45.1",
     "streamlit-webrtc>=0.62.4",
     "matplotlib>=3.10.3",
+    "fastapi>=0.115.12",
+    "uvicorn>=0.34.3",
 ]

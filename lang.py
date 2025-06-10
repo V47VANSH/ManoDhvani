@@ -2,7 +2,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama.llms import OllamaLLM
 import json
 
-template = """You are an emergency response classifier. Analyze the following text and provide TWO classifications:
+template = """You are an emergency response classifier. Analyze the following text and provide TWO classifications and a single line summery of case:
 
 1. CATEGORY - Classify into ONE of these categories:
    - "fire" - Fire incidents, burning, smoke, flames
@@ -11,7 +11,7 @@ template = """You are an emergency response classifier. Analyze the following te
    - "medical_emergency" - Health issues, injuries, accidents requiring medical help
    - "accident" - Traffic accidents, workplace accidents, falls
    - "theft" - Theft, robbery, burglary
-    - "violence" - General violence, fights, assaults not fitting other categories
+   - "stree_violence" - Riots,General violence, assaults not fitting other categories
    - "other" - Any emergency not fitting above categories
 
 2. URGENCY - Classify urgency level:
@@ -29,6 +29,7 @@ Instructions:
 Response format:
 CATEGORY: category_name
 URGENCY: urgency_level
+Single line summery of case
 
 Classification:"""
 
@@ -37,7 +38,7 @@ Classification:"""
 prompt = ChatPromptTemplate.from_template(template)
 model = OllamaLLM(
     model="gemma3:4b",
-    temperature=0.1,  # Low temperature for consistent classification
+    temperature=0.3,  # Low temperature for consistent classification
     num_predict=100,   # Increased for longer responses
     num_ctx=4096      # Increased context window for long inputs
 )
@@ -91,7 +92,8 @@ def classify_emergency(text):
         return {"category": category, "urgency": urgency}
     except Exception as e:
         print(f"Error in classification: {e}")
-        return {"category": "error:classification_failed", "urgency": "normal"}
+        # return {"category": "error:classification_failed", "urgency": "normal"}
+        return response
 
 # Test cases including long paragraph
 test_cases = [
