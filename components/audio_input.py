@@ -8,31 +8,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 build_dir = os.path.join(HERE, "st_audiorec", "frontend", "build")
 st_audiorec = components.declare_component("st_audiorec", path=build_dir)
 
-def apply_custom_styles():
-    custom_css = """
-    <style>
-    .st-audiorec button {
-        background-color: #FF5733 !important;
-        color: #FFFFFF !important;
-        border: 2px solid #FFFFFF !important;
-        border-radius: 5px !important;
-        padding: 8px 16px !important;
-        font-weight: bold !important;
-        transition: background-color 0.3s !important;
-        margin: 5px !important;
-    }
-    .st-audiorec button:hover {
-        background-color: #FF8C66 !important;
-    }
-    .st-audiorec button:active {
-        background-color: #CC4629 !important;
-    }
-    </style>
-    """
-    st.markdown(custom_css, unsafe_allow_html=True)
 
 def audio_input_section():
-    apply_custom_styles()
     st.sidebar.markdown("### 🎙 Upload or Record Audio")
 
     if 'audio_data_received' not in st.session_state:
