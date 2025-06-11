@@ -5,7 +5,7 @@ import numpy as np
 
 ensure_ffmpeg()
 
-model = whisper.load_model("base")
+model = whisper.load_model("medium")
 
 def transcribe_audio(file_path):
     try:
