@@ -1,0 +1,172 @@
+import whisper
+import pyaudio
+from whisper_transcriber import transcribe_audio
+from components.emotion_classifier import classify_emotion
+import numpy as np
+import tempfile
+import wave
+import json
+import os
+from datetime import datetime
+
+# Load Whisper model (only when needed)
+_model = None
+
+def get_whisper_model():
+    global _model
+    if _model is None:
+        _model = whisper.load_model("base")
+    return _model
+
+# Audio stream config
+CHUNK = 4096  # Number of audio frames per buffer
+FORMAT = pyaudio.paInt16  # 16-bit audio
+CHANNELS = 1  # Mono
+RATE = 16000  # Whisper model prefers 16000 Hz
+
+def start_live_recording():
+    """Start live recording - only call this when you want to run the live recording"""
+    # Initialize pyaudio
+    p = pyaudio.PyAudio()
+
+    # Open audio stream
+    stream = p.open(format=FORMAT,
+                    channels=CHANNELS,
+                    rate=RATE,
+                    input=True,
+                    frames_per_buffer=CHUNK)
+
+    print("🎤 Listening... Press Ctrl+C to stop.")
+
+    try:
+        while True:
+            frames = []
+            for _ in range(int(RATE / CHUNK * 2)):  # 2-second chunks
+                data = stream.read(CHUNK)
+                frames.append(data)
+
+            # Save chunk to temporary WAV file with proper handling
+            temp_file = None
+            try:
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmpfile:
+                    temp_file = tmpfile.name
+                
+                # Create wave file properly
+                with wave.open(temp_file, 'wb') as wf:
+                    wf.setnchannels(CHANNELS)
+                    wf.setsampwidth(p.get_sample_size(FORMAT))
+                    wf.setframerate(RATE)
+                    wf.writeframes(b''.join(frames))
+
+                # Transcribe audio
+                model = get_whisper_model()
+                transcripted_text = model.transcribe(temp_file)
+                print("📝 Transcript:", transcripted_text["text"])
+                
+                # Convert frames to audio bytes for emotion classification
+                audio_bytes = b''.join(frames)
+                emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=None)
+                print("😊 Emotion:", emotion, f"({confidence:.2f})")
+                
+            finally:
+                # Clean up temp file
+                if temp_file and os.path.exists(temp_file):
+                    try:
+                        os.unlink(temp_file)
+                    except (PermissionError, OSError):
+                        pass
+
+    except KeyboardInterrupt:
+        print("🛑 Stopped.")
+    finally:
+        stream.stop_stream()
+        stream.close()
+        p.terminate()
+
+def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = None):
+    """Process audio file using live worker functionality"""
+    try:
+        print(f"Starting to process audio file: {audio_file_path}")
+        
+        # Validate file exists and has content
+        if not os.path.exists(audio_file_path):
+            print(f"Audio file not found: {audio_file_path}")
+            return None
+            
+        file_size = os.path.getsize(audio_file_path)
+        print(f"Audio file size: {file_size} bytes")
+        
+        if file_size < 1000:  # Less than 1KB
+            print(f"Audio file too small: {file_size} bytes")
+            return None
+        
+        # Transcribe audio with error handling and optimized settings
+        try:
+            print("Calling transcribe_audio...")
+            transcript_text = transcribe_audio(audio_file_path)
+            print(f"Transcription completed. Result: '{transcript_text}'")
+            
+            if not transcript_text.strip():
+                print("Transcript is empty or whitespace only")
+                return None
+                
+        except Exception as e:
+            print(f"Transcription error: {str(e)}")
+            return None
+        
+        # Read audio file for emotion classification with proper error handling
+        try:
+            print("Starting emotion classification...")
+            with open(audio_file_path, 'rb') as f:
+                audio_bytes = f.read()
+            
+            # Classify emotion
+            emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=os.path.basename(audio_file_path))
+            print(f"Emotion classification completed: {emotion} ({confidence})")
+            
+        except Exception as e:
+            print(f"Emotion classification error: {str(e)}")
+            emotion = "neutral"
+            confidence = 0.5
+            emotion_probs = {"neutral": 0.5}
+        
+        result = {
+            "timestamp": datetime.utcnow().isoformat(),
+            "call_sid": call_sid,
+            "transcript": transcript_text,
+            "emotion": emotion,
+            "confidence": confidence,
+            "emotion_probs": emotion_probs,
+            "audio_file": audio_file_path
+        }
+        
+        print(f"Returning result: {result}")
+        return result
+        
+    except Exception as e:
+        print(f"Error processing audio file: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return None
+
+def save_live_worker_result(result: dict, output_dir: str = "results"):
+    """Save live worker result to file"""
+    try:
+        os.makedirs(output_dir, exist_ok=True)
+        
+        call_sid = result.get("call_sid", "unknown")
+        filename = f"{output_dir}/{call_sid}_live_analysis.json"
+        
+        with open(filename, 'w') as f:
+            json.dump(result, f, indent=2)
+        
+        print(f"✅ Results saved to: {filename}")
+        return filename
+        
+    except Exception as e:
+        print(f"Error saving results: {str(e)}")
+        return None
+
+# Only run the live recording if this file is executed directly
+if __name__ == "__main__":
+    start_live_recording()

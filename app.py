@@ -8,6 +8,7 @@ from components.log_manager import display_log, save_to_log
 import tempfile
 from utils.setup_ffmpeg import ensure_ffmpeg
 from components.audio_visualiser import visualise_audio
+from Liveworker import process_audio_file_with_live_worker
 
 ensure_ffmpeg()
 
@@ -28,6 +29,7 @@ def main():
         with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp_file:
             tmp_file.write(audio_bytes)
             temp_audio_path = tmp_file.name
+            result = process_audio_file_with_live_worker(temp_audio_path)
 
         # Get the filename to use with hardcoded classification
         filename = audio_file.name if audio_file is not None else None
