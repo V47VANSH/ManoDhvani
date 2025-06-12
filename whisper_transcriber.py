@@ -11,7 +11,7 @@ import os
 
 ensure_ffmpeg()
 
-model = whisper.load_model("tiny.en")    # much faster, English-only
+model = whisper.load_model("base")
 
 def transcribe_audio(file_path):
     # try:
