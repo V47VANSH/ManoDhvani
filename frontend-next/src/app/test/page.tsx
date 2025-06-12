@@ -1,31 +1,21 @@
 'use client';
 
 import { useState, useRef } from 'react';
-import { apiService } from '@/services/api';
+
 import Report from '@/components/Report';
 
 export default function Test() {
-  const [testResults, setTestResults] = useState<any>(null);
+ 
   const [isRunning, setIsRunning] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [liveMessages, setLiveMessages] = useState<string[]>([]);
+  const [liveResult, setLiveResult] = useState<any>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [uploadResults, setUploadResults] = useState<any>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  const runSystemTest = async () => {
-    setIsRunning(true);
-    try {
-      const result = await apiService.testConnection();
-      setTestResults(result);
-    } catch (error) {
-      setTestResults({ error: error instanceof Error ? error.message : 'An unknown error occurred' });
-    } finally {
-      setIsRunning(false);
-    }
-  };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSelectedFile(event.target.files?.[0] || null);
@@ -79,6 +69,7 @@ export default function Test() {
       wsRef.current.onmessage = (event) => {
         const data = JSON.parse(event.data);
         setLiveMessages((prev) => [...prev, `${data.timestamp}: ${data.transcript} [${data.emotion}]`]);
+        setLiveResult(data);
       };
       
       wsRef.current.onerror = (error) => {
@@ -107,7 +98,7 @@ export default function Test() {
         }
       };
       
-      mediaRecorder.start(1000); // Send chunks every 1 second
+      mediaRecorder.start(5000); // Send chunks every 5 seconds
       
     } catch (error) {
       console.error('Error accessing microphone:', error);
@@ -142,28 +133,7 @@ export default function Test() {
         </p>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 shadow sm:rounded-lg">
-        <div className="px-4 py-5 sm:p-6">
-          <button
-            onClick={runSystemTest}
-            disabled={isRunning}
-            className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50"
-          >
-            {isRunning ? 'Running Tests...' : 'Run System Test'}
-          </button>
-
-          {testResults && (
-            <div className="mt-6">
-              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-3">
-                Test Results
-              </h3>
-              <pre className="bg-gray-100 dark:bg-gray-700 p-4 rounded-md text-sm overflow-auto">
-                {JSON.stringify(testResults, null, 2)}
-              </pre>
-            </div>
-          )}
-        </div>
-      </div>
+    
 
       <div className="bg-white dark:bg-gray-800 shadow sm:rounded-lg">
         <div className="px-4 py-5 sm:p-6">
@@ -220,6 +190,15 @@ export default function Test() {
           {uploadResults && (
             <div className="mt-6">
               <Report result={uploadResults} />
+            </div>
+          )}
+
+          {liveResult && (
+            <div className="mt-6">
+              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-3">
+                Live Report
+              </h3>
+              <Report result={liveResult} />
             </div>
           )}
 

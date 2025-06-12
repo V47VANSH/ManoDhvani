@@ -21,6 +21,7 @@ import subprocess
 import librosa
 from Liveworker import process_audio_file_with_live_worker
 
+
 # Initialize FastAPI app
 app = FastAPI(title="Twilio Live Call Handler", version="1.0.0")
 
@@ -52,6 +53,13 @@ async def upload_audio(file: UploadFile = File(...)):
         
         # Process with Liveworker
         result = process_audio_file_with_live_worker(temp_file_path)
+        # normalize timestamp
+        ts = result.get("timestamp")
+        if callable(ts):
+            ts = ts()
+        if isinstance(ts, datetime):
+            ts = ts.isoformat()
+        result["timestamp"] = ts
         
         # Clean up temp file
         os.unlink(temp_file_path)
@@ -74,111 +82,113 @@ async def upload_audio(file: UploadFile = File(...)):
 
 @app.websocket("/ws/live-recording")
 async def live_recording_endpoint(websocket: WebSocket):
-    """Handle live audio streaming and processing"""
     await websocket.accept()
     print("WebSocket connection established")
-    
+    init_segment = None
+    chunk_idx = 0
+    firstchunk = None
+    full_transcript = ""
     try:
         while True:
-            try:
-                # Receive audio chunk from frontend with timeout
-                message = await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
-                data = json.loads(message)
-                
-                if data.get("type") == "audio_chunk":
-                    # Process audio chunk in background to avoid blocking
-                    asyncio.create_task(process_audio_chunk(websocket, data))
-                elif data.get("type") == "ping":
-                    # Respond to ping to keep connection alive
-                    await websocket.send_text(json.dumps({"type": "pong"}))
-                    
-            except asyncio.TimeoutError:
-                # Send keepalive ping
+            msg_str = await websocket.receive_text()
+            msg = json.loads(msg_str)
+            if msg.get("type") == "audio_chunk":
+                chunk = base64.b64decode(msg["data"])
+                print(f"[Chunk #{chunk_idx+1}] raw bytes: {len(chunk)}")
+                # isolate failures so connection stays alive
                 try:
-                    await websocket.send_text(json.dumps({"type": "ping"}))
-                except:
-                    break
-            except Exception as e:
-                print(f"Error receiving message: {e}")
-                break
-                
+                    if init_segment is None:
+                        init_segment = chunk
+                        data_to_proc = chunk
+                    else:
+                        
+                        data_to_proc = init_segment + chunk
+                        
+
+                    proc = subprocess.Popen(
+                        ['ffmpeg','-f','webm','-i','pipe:0','-ar','16000','-ac','1','-f','wav','pipe:1'],
+                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                    )
+                    wav_bytes, stderr = proc.communicate(data_to_proc)
+                    if stderr:
+                        print(f"ffmpeg stderr: {stderr.decode(errors='ignore')}")
+                    print(f"[Chunk #{chunk_idx+1}] wav bytes: {len(wav_bytes)}")
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmpf:
+                        tmpf.write(wav_bytes)
+                        temp_wav = tmpf.name
+                    result = process_audio_file_with_live_worker(temp_wav)
+                    # normalize timestamp
+                    ts = result.get("timestamp")
+                    if callable(ts):
+                        ts = ts()
+                    if isinstance(ts, datetime):
+                        ts = ts.isoformat()
+                    result["timestamp"] = ts
+                    os.unlink(temp_wav)
+                    if result:
+                        chunk_idx += 1
+                        if chunk_idx  == 1:
+                            firstchunk = result["transcript"]
+                        else:
+                            result["transcript"] = result["transcript"][len(firstchunk):]
+                        full_transcript += result["transcript"]
+                        await websocket.send_text(json.dumps({
+                            "chunk": chunk_idx,
+                            "timestamp": result["timestamp"],
+                            "transcript": full_transcript,
+                            "emotion": result["emotion"],
+                            "confidence": result["confidence"],
+                            "emotion_probs": result["emotion_probs"]
+                           
+                        }))
+                # try:
+                #     if init_segment is None:
+                #         init_segment = chunk
+                #         data_to_proc = chunk
+                #     else:
+                #         init_segment += chunk 
+                #         data_to_proc = init_segment 
+                        
+
+                #     proc = subprocess.Popen(
+                #         ['ffmpeg','-f','webm','-i','pipe:0','-ar','16000','-ac','1','-f','wav','pipe:1'],
+                #         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                #     )
+                #     wav_bytes, stderr = proc.communicate(data_to_proc)
+                #     if stderr:
+                #         print(f"ffmpeg stderr: {stderr.decode(errors='ignore')}")
+                #     print(f"[Chunk #{chunk_idx+1}] wav bytes: {len(wav_bytes)}")
+                #     with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmpf:
+                #         tmpf.write(wav_bytes)
+                #         temp_wav = tmpf.name
+                #     result = process_audio_file_with_live_worker(temp_wav)
+                #     os.unlink(temp_wav)
+                #     if result:
+                #         # chunk_idx += 1
+                #         # if chunk_idx  == 1:
+                #         #     firstchunk = result["transcript"]
+                #         # else:
+                #         #     result["transcript"] = result["transcript"][len(firstchunk):]
+                #         # full_transcript += result["transcript"]
+                #         await websocket.send_text(json.dumps({
+                #             "chunk": chunk_idx,
+                #             "timestamp": result["timestamp"],
+                #             "transcript": result["transcript"],
+                #             "emotion": result["emotion"],
+                #             "confidence": result["confidence"],
+                #             "emotion_probs": result["emotion_probs"]
+                           
+                #         }))
+
+                except Exception as e:
+                    print(f"Error processing chunk #{chunk_idx+1}: {e}")
+                    continue
     except Exception as e:
         print(f"WebSocket error: {e}")
     finally:
         print("WebSocket connection closed")
 
-async def process_audio_chunk(websocket: WebSocket, data: dict):
-    """Process audio chunk asynchronously"""
-    try:
-        # Decode base64 audio data
-        audio_data = base64.b64decode(data["data"])
-        audio_format = data.get("format", "audio/wav")  # default to wav
 
-        # Skip processing if audio chunk is too small
-        if len(audio_data) < 1000:
-            return
-
-        # Send ack to frontend
-        try:
-            await websocket.send_text(json.dumps({
-                "type": "audio_received",
-                "size": len(audio_data)
-            }))
-        except Exception as e:
-            print(f"Could not send audio_received: {e}")
-
-        temp_wav = None
-
-        try:
-            if audio_format == "audio/wav":
-                # Save incoming audio to temp wav file
-                with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp_input_file:
-                    tmp_input_file.write(audio_data)
-                    temp_wav = tmp_input_file.name
-            else:
-                await websocket.send_text(json.dumps({
-                    "type": "error",
-                    "message": "Live transcription only supported for audio/wav chunks. Please use a browser that supports audio/wav for MediaRecorder.",
-                    "timestamp": datetime.utcnow().isoformat()
-                }))
-                return
-
-            # Process with Liveworker
-            processing_result = process_audio_file_with_live_worker(temp_wav)
-
-            if processing_result and processing_result["transcript"].strip():
-                response = {
-                    "type": "transcription_result",
-                    "transcript": processing_result["transcript"],
-                    "emotion": processing_result["emotion"],
-                    "confidence": processing_result["confidence"],
-                    "timestamp": datetime.utcnow().isoformat()
-                }
-                if websocket.client_state.name == "CONNECTED":
-                    await websocket.send_text(json.dumps(response))
-
-        except Exception as e:
-            print(f"Audio processing error: {e}")
-        finally:
-            # Clean up temporary files
-            if temp_wav and os.path.exists(temp_wav):
-                try:
-                    os.unlink(temp_wav)
-                except (PermissionError, OSError) as e:
-                    print(f"Warning: Could not delete {temp_wav}: {e}")
-
-    except Exception as e:
-        print(f"Chunk processing error: {e}")
-        if websocket.client_state.name == "CONNECTED":
-            try:
-                error_response = {
-                    "type": "error",
-                    "message": f"Processing error: {str(e)}",
-                    "timestamp": datetime.utcnow().isoformat()
-                }
-                await websocket.send_text(json.dumps(error_response))
-            except:
-                pass
 
 @app.get("/")
 async def root():

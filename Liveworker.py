@@ -2,12 +2,18 @@ import whisper
 import pyaudio
 from whisper_transcriber import transcribe_audio
 from components.emotion_classifier import classify_emotion
+from emotion_classipfication import prediction_classification
 import numpy as np
 import tempfile
 import wave
 import json
 import os
 from datetime import datetime
+import speech_recognition as sr
+from pydub import AudioSegment
+
+recognizer = sr.Recognizer()
+# text = recognizer.recognize_google(audio)
 
 # Load Whisper model (only when needed)
 _model = None
@@ -41,7 +47,7 @@ def start_live_recording():
     try:
         while True:
             frames = []
-            for _ in range(int(RATE / CHUNK * 2)):  # 2-second chunks
+            for _ in range(int(RATE / CHUNK * 5)):  # 2-second chunks
                 data = stream.read(CHUNK)
                 frames.append(data)
 
@@ -49,23 +55,25 @@ def start_live_recording():
             temp_file = None
             try:
                 with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmpfile:
-                    temp_file = tmpfile.name
+                    temp_file_path = tmpfile.name
                 
                 # Create wave file properly
-                with wave.open(temp_file, 'wb') as wf:
+                with wave.open(temp_file_path, 'wb') as wf:
                     wf.setnchannels(CHANNELS)
                     wf.setsampwidth(p.get_sample_size(FORMAT))
                     wf.setframerate(RATE)
                     wf.writeframes(b''.join(frames))
 
                 # Transcribe audio
-                model = get_whisper_model()
-                transcripted_text = model.transcribe(temp_file)
-                print("📝 Transcript:", transcripted_text["text"])
+                # model = get_whisper_model()
+                # transcripted_text = model.transcribe(temp_file)
+                transcripted_text = transcribe_audio(temp_file_path)
+                print("📝 Transcript:", transcripted_text)
                 
                 # Convert frames to audio bytes for emotion classification
                 audio_bytes = b''.join(frames)
                 emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=None)
+                # emotion, confidence, emotion_probs = prediction_classification(temp_file_path)
                 print("😊 Emotion:", emotion, f"({confidence:.2f})")
                 
             finally:
@@ -103,9 +111,28 @@ def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = No
         # Transcribe audio with error handling and optimized settings
         try:
             print("Calling transcribe_audio...")
+            # ensure WAV format for recognizer
+            # tmp_wav = None
+            # if not audio_file_path.lower().endswith(".wav"):
+            #     tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+            #     tmp_wav = tmp.name
+            #     tmp.close()
+            #     AudioSegment.from_file(audio_file_path).export(tmp_wav, format="wav")
+            #     src = tmp_wav
+            # else:
+            #     src = audio_file_path
+
+            # with sr.AudioFile(src) as source:
+            #     audio_data = recognizer.record(source)
+            # transcript_text = recognizer.recognize_google(audio_data)
             transcript_text = transcribe_audio(audio_file_path)
             print(f"Transcription completed. Result: '{transcript_text}'")
-            
+
+            # cleanup temp WAV
+            # if tmp_wav and os.path.exists(tmp_wav):
+            #     try: os.unlink(tmp_wav)
+            #     except: pass
+
             if not transcript_text.strip():
                 print("Transcript is empty or whitespace only")
                 return None
@@ -121,7 +148,8 @@ def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = No
                 audio_bytes = f.read()
             
             # Classify emotion
-            emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=os.path.basename(audio_file_path))
+            # emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=os.path.basename(audio_file_path))
+            emotion, confidence, emotion_probs = prediction_classification(audio_file_path)
             print(f"Emotion classification completed: {emotion} ({confidence})")
             
         except Exception as e:
@@ -131,7 +159,7 @@ def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = No
             emotion_probs = {"neutral": 0.5}
         
         result = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now,
             "call_sid": call_sid,
             "transcript": transcript_text,
             "emotion": emotion,
