@@ -532,6 +532,17 @@ wheels = [
 ]
 
 [[package]]
+name = "dotenv"
+version = "0.9.9"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "python-dotenv" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b2/b7/545d2c10c1fc15e48653c91efde329a790f2eecfbbf2bd16003b5db2bab0/dotenv-0.9.9-py2.py3-none-any.whl", hash = "sha256:29cf74a087b31dafdb5a446b6d7e11cbce8ed2741540e2339c69fbef92c94ce9", size = 1892, upload-time = "2025-02-19T22:15:01.647Z" },
+]
+
+[[package]]
 name = "exceptiongroup"
 version = "1.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1074,6 +1085,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "accelerate" },
     { name = "bitsandbytes" },
+    { name = "dotenv" },
     { name = "fastapi" },
     { name = "ffmpeg-python" },
     { name = "googletrans" },
@@ -1089,6 +1101,7 @@ dependencies = [
     { name = "praat-parselmouth" },
     { name = "pyaudio" },
     { name = "pydub" },
+    { name = "pymongo" },
     { name = "python-multipart" },
     { name = "pywhatkit" },
     { name = "speechrecognition" },
@@ -1105,6 +1118,7 @@ dependencies = [
 requires-dist = [
     { name = "accelerate", specifier = ">=1.7.0" },
     { name = "bitsandbytes", specifier = ">=0.46.0" },
+    { name = "dotenv", specifier = ">=0.9.9" },
     { name = "fastapi", specifier = ">=0.115.12" },
     { name = "ffmpeg-python", specifier = ">=0.2.0" },
     { name = "googletrans", specifier = ">=4.0.2" },
@@ -1120,6 +1134,7 @@ requires-dist = [
     { name = "praat-parselmouth", specifier = ">=0.4.5" },
     { name = "pyaudio", specifier = ">=0.2.14" },
     { name = "pydub", specifier = ">=0.25.1" },
+    { name = "pymongo", specifier = ">=4.13.1" },
     { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "pywhatkit", specifier = ">=5.4" },
     { name = "speechrecognition", specifier = ">=3.14.3" },
@@ -1883,6 +1898,26 @@ wheels = [
 ]
 
 [[package]]
+name = "pymongo"
+version = "4.13.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "dnspython" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ad/be/9263901e3bf5460f8a06e823825d8bc369e19dd6c131b4c08ab3ac37946d/pymongo-4.13.1.tar.gz", hash = "sha256:08dd70224978831ce7dc76016205d9b56c86aa337077f65a54b672240e7e9d6d", size = 2166945, upload-time = "2025-06-11T19:24:24.268Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/68/31/cdcc2cca60e9ea6dee078023ceb3f658a7f720711c2b0cf1ee18dcb82531/pymongo-4.13.1-cp310-cp310-macosx_10_9_x86_64.whl", hash = "sha256:90189695c019bf9ea1c701dea20f922bb6c11d0379ebfef4894e227bbac1f67c", size = 802655, upload-time = "2025-06-11T19:22:49.379Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/73/0d60b9953870610d4a0b420c7d69c575ff412a2eccc37583e6be930317a2/pymongo-4.13.1-cp310-cp310-macosx_11_0_arm64.whl", hash = "sha256:865f76463744169f44f49747ec3b01120a8c98c6d635fb12a5f5a86fcb0a462d", size = 802947, upload-time = "2025-06-11T19:22:52.054Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/0c/c364406db1b01cc00b733648840aa0898bac29376ab086dd1dd92ff0bc8b/pymongo-4.13.1-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:629026d35e41f069a8d49347ff76c7c205cd97b62537da7498b008ceba542c85", size = 1180314, upload-time = "2025-06-11T19:22:54.69Z" },
+    { url = "https://files.pythonhosted.org/packages/26/f7/2355b39bac4107702bead35a393a7e4295a6b1348fbcf5904ca903412862/pymongo-4.13.1-cp310-cp310-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl", hash = "sha256:aad7474fc4b35265bab66b54319d31a7aae948095f8b03ea883ea4997fac98e8", size = 1214542, upload-time = "2025-06-11T19:22:59.675Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/e9/977bf87eb623be6772a8cd00199195c72cfe3b76641fe574f60243f66a13/pymongo-4.13.1-cp310-cp310-manylinux_2_17_s390x.manylinux2014_s390x.whl", hash = "sha256:906db7bbe127bc295a1482226b4ebf55d3f6442424ad5e64f2db164d03e794dd", size = 1197473, upload-time = "2025-06-11T19:23:01.385Z" },
+    { url = "https://files.pythonhosted.org/packages/42/8e/b6c514811a1476344d217336afb102ea0d0de9bfd7984df9b12a469ac64d/pymongo-4.13.1-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:716584c6af2e849f219da87decda6ac52f786a388f704af9cadc94133dc054e2", size = 1183487, upload-time = "2025-06-11T19:23:02.803Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/ce/fa23b129750354c37cf70f877724d388d6d88ba669ad0876f96c9a6f1eb9/pymongo-4.13.1-cp310-cp310-manylinux_2_5_i686.manylinux1_i686.manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:84f595bc1c1e8c7c784f52e6803540b8963df5ed561bfc2caa8b79111d59e987", size = 1162646, upload-time = "2025-06-11T19:23:04.131Z" },
+    { url = "https://files.pythonhosted.org/packages/f8/8d/b04df58054a6cbc8fdb8f525954d68eb6067d12d3bb95d4b4730f7d70d7c/pymongo-4.13.1-cp310-cp310-win32.whl", hash = "sha256:c899acff9404b004ca7ba06ff7e30fb38ddf527431d75a5af6cb1133365c9a40", size = 789945, upload-time = "2025-06-11T19:23:05.641Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/77/f5c1e636cb434e496f8e243f40a2bf983d36d7fca970360504e341c18094/pymongo-4.13.1-cp310-cp310-win_amd64.whl", hash = "sha256:78f86db7b94891ba61adbe00d4cf6eeead51bac2fb0cf6b8ec7c954236fe1ca3", size = 800079, upload-time = "2025-06-11T19:23:07.25Z" },
+]
+
+[[package]]
 name = "pymsgbox"
 version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
@@ -1975,6 +2010,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/66/c0/0c8b6ad9f17a802ee498c46e004a0eb49bc148f2fd230864601a86dcf6db/python-dateutil-2.9.0.post0.tar.gz", hash = "sha256:37dd54208da7e1cd875388217d5e00ebd4179249f90fb72437e91a35459a0ad3", size = 342432, upload-time = "2024-03-01T18:36:20.211Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl", hash = "sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427", size = 229892, upload-time = "2024-03-01T18:36:18.57Z" },
+]
+
+[[package]]
+name = "python-dotenv"
+version = "1.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/88/2c/7bb1416c5620485aa793f2de31d3df393d3686aa8a8506d11e10e13c5baf/python_dotenv-1.1.0.tar.gz", hash = "sha256:41f90bc6f5f177fb41f53e87666db362025010eb28f60a01c9143bfa33a2b2d5", size = 39920, upload-time = "2025-03-25T10:14:56.835Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1e/18/98a99ad95133c6a6e2005fe89faedf294a748bd5dc803008059409ac9b1e/python_dotenv-1.1.0-py3-none-any.whl", hash = "sha256:d7c01d9e2293916c18baf562d95698754b0dbbb5e74d457c45d4f6561fb9d55d", size = 20256, upload-time = "2025-03-25T10:14:55.034Z" },
 ]
 
 [[package]]
