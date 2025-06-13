@@ -1,0 +1,32 @@
+[
+  {
+    "speaker": "SPEAKER_00",
+    "start": 1.92,
+    "end": 3.22
+  },
+  {
+    "speaker": "SPEAKER_00",
+    "start": 4.17,
+    "end": 5.14
+  },
+  {
+    "speaker": "SPEAKER_01",
+    "start": 5.95,
+    "end": 8.3
+  },
+  {
+    "speaker": "SPEAKER_01",
+    "start": 8.72,
+    "end": 9.7
+  },
+  {
+    "speaker": "SPEAKER_00",
+    "start": 9.43,
+    "end": 10.9
+  },
+  {
+    "speaker": "SPEAKER_03",
+    "start": 11.49,
+    "end": 13.97
+  }
+]
