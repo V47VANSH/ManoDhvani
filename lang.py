@@ -1,166 +1,245 @@
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama.llms import OllamaLLM
 import json
+import re
 
+# ---------------------------------------------------------------------------
+# Improved Prompt – return strict JSON with category, urgency, summary, details
+# ---------------------------------------------------------------------------
 
-template = """You are an emergency response classifier. Analyze the following text and provide TWO classifications and a single line summery of case:
+template = """You are an intelligent emergency-call analyzer.
 
-1. CATEGORY - Classify into ONE of these categories:
-   - "fire" - Fire incidents, burning, smoke, flames
-   - "domestic_violence" - Family violence, abuse, beating, harassment at home
-   - "cyber_fraud" - Online scams, financial fraud, identity theft
-   - "medical_emergency" - Health issues, injuries, accidents requiring medical help
-   - "accident" - Traffic accidents, workplace accidents, falls
-   - "theft" - Theft, robbery, burglary
-   - "stree_violence" - Riots,General violence, assaults not fitting other categories
-   - "other" - Any emergency not fitting above categories
+You will receive a message in Hindi, Punjabi, English, or a mix of them. Extract structured information and return ONLY valid JSON in this exact format:
 
-2. URGENCY - Classify urgency level:
-   - "urgent" - Immediate life-threatening situations, active violence, fires, severe medical emergencies
-   - "normal" - Serious situations requiring prompt response but not immediately life-threatening
-   - "non_urgent" - Issues that need attention but can wait for standard response times
+{{
+  "category": "<fire | domestic_violence | cyber_fraud | medical_emergency | accident | theft | street_violence | other>",
+  "urgency": "<critical | high | moderate | low | non_emergency>",
+  "summary": "<a single-line summary of the emergency, ≤ 120 characters>",
+  "details": {{
+    "location": "<any place, address, area, landmark, or city mentioned – else empty string>",
+    "caller_name": "<name of caller or victim, if available – else empty string>",
+    "injured_count": "<number of injured or affected people if stated – else empty string>",
+    "extra": "<any other useful fact in ≤100 characters – else empty string>"
+  }}
+}}
 
-Text to classify: "{text}"
+IMPORTANT: 
+- Return ONLY the JSON object, no other text
+- Use empty strings "" for missing information, not null
+- Do not add explanations or comments
 
-Instructions:
-- Consider the text may be in Hindi, Punjabi, or mixed languages
-- Focus on the emergency nature and urgency indicators
-- Provide response in exact format below
+Text to analyze: {text}"""
 
-Response format:
-CATEGORY: category_name
-URGENCY: urgency_level
-Single line summery of case
-
-Classification:"""
-
+# ---------------------------------------------------------------------------
+# LangChain setup with increased token limit
+# ---------------------------------------------------------------------------
 
 prompt = ChatPromptTemplate.from_template(template)
 model = OllamaLLM(
     model="gemma3:4b",
-    temperature=0.3,  # Low temperature for consistent classification
-    num_predict=100,   # Increased for longer responses
-    num_ctx=4096      # Increased context window for long inputs
+    temperature=0.1,  # Lower temperature for more consistent JSON
+    num_predict=500,  # Increased from 120 to allow full JSON response
+    num_ctx=4096,
 )
 chain = prompt | model
 
-def preprocess_text(text):
-    """Preprocess long text to focus on key emergency indicators"""
-    # Truncate very long texts while preserving important keywords
-    emergency_keywords = [
+# ---------------------------------------------------------------------------
+# Helper for long texts
+# ---------------------------------------------------------------------------
+
+def preprocess_text(text: str) -> str:
+    emergency_keywords = {
         'aag', 'fire', 'jal', 'dhuan', 'smoke',
         'maar', 'peet', 'violence', 'abuse', 'domestic',
         'accident', 'crash', 'gadi', 'takkar',
         'pain', 'dard', 'medical', 'hospital', 'doctor',
         'fraud', 'scam', 'paisa', 'money', 'cyber'
-    ]
-    
+    }
+
     words = text.lower().split()
-    if len(words) > 200:  # If text is very long
-        # Keep sentences with emergency keywords
-        sentences = text.split('.')
-        relevant_sentences = []
-        for sentence in sentences:
-            if any(keyword in sentence.lower() for keyword in emergency_keywords):
-                relevant_sentences.append(sentence.strip())
-        
-        if relevant_sentences:
-            return '. '.join(relevant_sentences[:3])  # Take first 3 relevant sentences
-        else:
-            return ' '.join(words[:200])  # Fallback to first 200 words
-    
-    return text
+    if len(words) <= 200:
+        return text
+
+    sentences = text.split('.')
+    relevant = [s.strip() for s in sentences if any(k in s.lower() for k in emergency_keywords)]
+    return '. '.join(relevant[:3]) if relevant else ' '.join(words[:200])
+
+# ---------------------------------------------------------------------------
+# Improved Core classifier with better error handling
+# ---------------------------------------------------------------------------
 
 def classify_emergency(text):
-    """Classify emergency text with error handling and preprocessing"""
+    """Classify emergency text into structured fields using LLM"""
     try:
         processed_text = preprocess_text(text)
-        response = chain.invoke({"text": processed_text})
+        print(f"🔍 Processing text: {processed_text[:100]}...")
         
-        # Parse the response to extract category and urgency
-        lines = response.strip().split('\n')
-        category = "unknown"
-        urgency = "normal"
+        # Get response from LLM
+        response = chain.invoke({"text": processed_text}).strip()
+        print(f"🤖 Raw LLM response:\n{response}\n")
         
-        for line in lines:
-            line = line.strip().lower()
-            if line.startswith('category:'):
-                category = line.replace('category:', '').strip()
-            elif line.startswith('urgency:'):
-                urgency = line.replace('urgency:', '').strip()
+        # Multiple JSON extraction strategies
+        parsed_json = None
         
-        return {"category": category, "urgency": urgency}
+        # Strategy 1: Try to parse entire response as JSON
+        try:
+            parsed_json = json.loads(response)
+            print("✅ Parsed entire response as JSON")
+        except json.JSONDecodeError:
+            pass
+        
+        # Strategy 2: Extract JSON from response using improved regex
+        if not parsed_json:
+            # This regex handles nested braces better
+            json_patterns = [
+                r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}',  # Handle one level of nesting
+                r'\{.*?\}',  # Simple fallback
+            ]
+            
+            for pattern in json_patterns:
+                json_match = re.search(pattern, response, re.DOTALL)
+                if json_match:
+                    try:
+                        parsed_json = json.loads(json_match.group())
+                        print(f"✅ Extracted JSON using pattern: {pattern}")
+                        break
+                    except json.JSONDecodeError:
+                        continue
+        
+        # Strategy 3: Try to fix common JSON issues
+        if not parsed_json and response:
+            # Remove any text before first { and after last }
+            cleaned = response
+            first_brace = cleaned.find('{')
+            last_brace = cleaned.rfind('}')
+            if first_brace != -1 and last_brace != -1:
+                cleaned = cleaned[first_brace:last_brace+1]
+                try:
+                    parsed_json = json.loads(cleaned)
+                    print("✅ Parsed cleaned JSON")
+                except json.JSONDecodeError:
+                    pass
+        
+        if not parsed_json:
+            print("❌ Could not extract valid JSON from response")
+            raise ValueError("No valid JSON found in LLM response")
+        
+        print(f"📊 Extracted JSON: {json.dumps(parsed_json, indent=2)}")
+        
+        # Validate and structure the response
+        result = {
+            "category": str(parsed_json.get("category", "other")).lower().strip(),
+            "urgency": str(parsed_json.get("urgency", "moderate")).lower().strip(),
+            "summary": str(parsed_json.get("summary", "")).strip(),
+            "details": {}
+        }
+        
+        # Handle details section
+        details_raw = parsed_json.get("details", {})
+        if isinstance(details_raw, dict):
+            result["details"] = {
+                "location": str(details_raw.get("location", "")).strip(),
+                "caller_name": str(details_raw.get("caller_name", "")).strip(),
+                "injured_count": str(details_raw.get("injured_count", "")).strip(),
+                "extra": str(details_raw.get("extra", "")).strip()
+            }
+        else:
+            # Fallback: try to extract from main object
+            result["details"] = {
+                "location": str(parsed_json.get("location", "")).strip(),
+                "caller_name": str(parsed_json.get("caller_name", "")).strip(),
+                "injured_count": str(parsed_json.get("injured_count", "")).strip(),
+                "extra": str(parsed_json.get("extra", "")).strip()
+            }
+        
+        # Validate categories and urgencies
+        valid_categories = [
+            "fire", "domestic_violence", "cyber_fraud", "medical_emergency", 
+            "accident", "theft", "street_violence", "other"
+        ]
+        valid_urgencies = ["critical", "high", "moderate", "low", "non_emergency"]
+        
+        if result["category"] not in valid_categories:
+            print(f"⚠️ Invalid category '{result['category']}', mapping to 'other'")
+            result["category"] = "other"
+            
+        if result["urgency"] not in valid_urgencies:
+            print(f"⚠️ Invalid urgency '{result['urgency']}', defaulting to 'moderate'")
+            result["urgency"] = "moderate"
+        
+        print(f"✅ Final structured result: {json.dumps(result, indent=2)}")
+        return result
+
     except Exception as e:
-        print(f"Error in classification: {e}")
-        # return {"category": "error:classification_failed", "urgency": "normal"}
-        return response
+        print(f"❌ Error in classification: {str(e)}")
+        print(f"📝 Full error details: {type(e).__name__}: {e}")
+        
+        return {
+            "category": "error",
+            "urgency": "moderate",
+            "summary": f"Classification failed: {str(e)[:50]}",
+            "details": {
+                "location": "",
+                "caller_name": "",
+                "contact_number": "",
+                "injured_count": "",
+                "extra": f"Processing error: {str(e)[:80]}"
+            }
+        }
 
-# Test cases including long paragraph
-test_cases = [
-    # Original test cases
-    "pati ne bahut maar peet ki ghar ch",
-    "aag lag gayi ghar mein",
-    "accident ho gaya highway pe",
-    "chest pain ho raha hai",
-    """Main aaj subah office ja raha tha jab mujhe phone aaya. Mere ghar mein kuch problem ho gayi thi. 
-    Jab main ghar pahuncha to dekha ki mere pati ne mujhe bahut maar peet ki hai aur ab wo gusse mein hai. 
-    Bachche dar gaye hain aur main help chahti hun. Please koi police bhejo ya kuch karo. 
-    Situation bahut serious hai aur main dar gayi hun. Pati ne mujhe threaten kiya hai ki wo aur bhi 
-    violence karega agar main kisi ko bataungi. Main safe nahi feel kar rahi.""",
-    
-    # Short emergency phrases
-    "help fire",
-    "aag",
-    "chori",
-    "accident",
-    "dard",
-    "maar peet",
-    "fraud call",
-    "bleeding",
-    
-    # Medium length scenarios
-    "Mera ghar pe fire lag gayi hai. Smoke everywhere. Please fire brigade bhejo urgent",
-    "Someone stole my bike from parking. Thief dekha maine but wo bhag gaya",
-    "Car accident hua hai GT road pe. Two cars crashed. Medical help chahiye",
-    "Chest mein bahut pain hai. Heart attack lagta hai. Hospital jana hai turant",
-    "Online fraud hua hai. Bank account se paisa chala gaya. Credit card misuse",
-    
-    # Longer detailed scenarios
-    """Namaste, main ek emergency report karna chahti hun. Kal raat mere husband ne mujhe bahut mara hai. 
-    Wo daaru pee ke ghar aaya tha aur choti si baat pe gussa ho gaya. Mere face pe marks aa gaye hain 
-    aur shoulder mein bhi pain hai. Bachche bahut dar gaye the aur ro rahe the. Maine kisi ko nahi bataya 
-    tha lekin ab main dar gayi hun kyunki wo kehta hai agar police ko bataya to aur bhi maarega. 
-    Please mujhe help karo. Main safe nahi hun ghar mein.""",
-    
-    """Emergency hai boss. Main truck driver hun aur abhi highway pe accident ho gaya hai. 
-    Meri truck aur ek car mein takkar ho gayi hai. Car wale log injured hain, blood aa raha hai unka. 
-    Ek aadmi behosh hai aur ek aurat ro rahi hai. Mujhe bhi leg mein chot aayi hai but main thik hun. 
-    Location hai NH-1 pe, Delhi ke paas milestone 45. Please ambulance aur police bhejo jaldi. 
-    Traffic jam bhi ho raha hai yahan. Situation serious hai.""",
-    
-    """Main financial fraud ka victim hun. Last week mujhe phone aaya tha ek person ne kaha 
-    bank se call kar raha hai. Usne mera OTP manga aur main de diya kyunki wo bank employee 
-    laga. Phir usne mere account se 50,000 rupees transfer kar diye. Maine bank ko call kiya 
-    to pata chala ki ye fraud tha. Account block kar diya hai but paisa recover nahi hua. 
-    Police complaint file karni hai aur cyber crime report banana hai. Phone number bhi hai 
-    us fraud caller ka. Please help karo paisa wapas dilwane mein.""",
-    
-    # Mixed language examples
-    "Fire emergency - ghar mein aag lag gayi. Dhuan bahut hai",
-    "Medical emergency hai yaar. Mom ko heart problem ho raha",
-    "Robbery hua hai mere shop mein. Thieves ne sab kuch loot liya",
-    
-    # Non-urgent examples
-    "Mere dog ko vet ke paas le jana hai. Wo thoda sick lag raha hai",
-    "Electricity bill ka problem hai. Connection cut ho gaya hai",
-    "Paani ki supply band hai 2 din se. Municipal office mein complaint karni hai"
-]
+# ---------------------------------------------------------------------------
+# Test function to verify everything works
+# ---------------------------------------------------------------------------
 
-print("Emergency Classification Results:")
-print("=" * 50)
-for i, test_text in enumerate(test_cases, 1):
+def test_single_case():
+    """Test with a simple case to verify the system works"""
+    test_text = "Fire broke out in Sector 45A. Rohit calling from 9876543210. Two people trapped!"
+    print("🧪 Testing with sample case...")
     result = classify_emergency(test_text)
-    print(f"{i}. Text: '{test_text[:60]}{'...' if len(test_text) > 60 else ''}'")
-    print(f"   Category: {result['category']}")
-    print(f"   Urgency: {result['urgency']}")
-    print()
+    print("🎯 Test completed!")
+    return result
+
+# ---------------------------------------------------------------------------
+# Test cases + demo driver
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    # First, test with a simple case
+    print("=" * 60)
+    print("TESTING SINGLE CASE")
+    print("=" * 60)
+    test_result = test_single_case()
+    
+    print("\n" + "=" * 60)
+    print("RUNNING ALL TEST CASES")
+    print("=" * 60)
+    
+    test_cases = [
+        # Fire emergency with full metadata
+        "Caller name is Rohit, number 9876543210. Fire broke out in Sector 45A, building 9, 3rd floor. Heavy smoke. Two people trapped!",
+
+        # Domestic violence with kids mentioned
+        "Mera naam Seema hai. Husband ne phir se maar peet ki. House number 12, Model Town. Mere bachche ro rahe hain. Please madad karo.",
+
+        # Highway accident with multiple injuries and location
+        "NH1 pe accident ho gaya hai. 3 log injured. Mujhe leg fracture hai. Phone number 9810020030. Milestone 45 ke paas Karnal. Ambulance bhejo.",
+
+        # Cyber fraud
+        "Last week kisi ne bank ka agent ban kar OTP liya. Mere account se ₹50,000 gayab. Online fraud hua hai. Complaint file karni hai.",
+
+        # Simple fire case
+        "Fire! Fire in my building, please help!",
+    ]
+
+    for i, text in enumerate(test_cases, 1):
+        print(f"\n{'='*20} TEST CASE {i} {'='*20}")
+        print(f"Input: {text}")
+        print("-" * 50)
+        
+        res = classify_emergency(text)
+        
+        print(f"RESULTS:")
+        print(f"Category: {res['category']}")
+        print(f"Urgency:  {res['urgency']}")
+        print(f"Summary:  {res['summary']}")
+        print(f"Details:  {json.dumps(res['details'], indent=2)}")
