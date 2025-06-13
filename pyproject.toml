@@ -32,4 +32,6 @@ dependencies = [
     "python-multipart>=0.0.20",
     "speechrecognition>=3.14.3",
     "pywhatkit>=5.4",
+    "pymongo>=4.13.1",
+    "dotenv>=0.9.9",
 ]

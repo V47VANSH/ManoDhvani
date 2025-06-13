@@ -1,6 +1,7 @@
 import whisper
 import pyaudio
 from whisper_transcriber import transcribe_audio
+from whisper_transcriber import convert_audio_to_array
 from components.emotion_classifier import classify_emotion
 from emotion_classipfication import prediction_classification
 import numpy as np
@@ -125,7 +126,9 @@ def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = No
             # with sr.AudioFile(src) as source:
             #     audio_data = recognizer.record(source)
             # transcript_text = recognizer.recognize_google(audio_data)
-            transcript_text = transcribe_audio(audio_file_path)
+            y , sr = convert_audio_to_array(audio_file_path)
+            transcript_text = transcribe_audio(y , sr)
+            # transcript_text = "hello world"  # Placeholder for actual transcription logi
             print(f"Transcription completed. Result: '{transcript_text}'")
 
             # cleanup temp WAV
@@ -149,7 +152,8 @@ def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = No
             
             # Classify emotion
             # emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=os.path.basename(audio_file_path))
-            emotion, confidence, emotion_probs = prediction_classification(audio_file_path)
+            y , sr = convert_audio_to_array(audio_file_path)
+            emotion, confidence, emotion_probs = prediction_classification(y , sr)
             print(f"Emotion classification completed: {emotion} ({confidence})")
             
         except Exception as e:
@@ -176,6 +180,24 @@ def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = No
         import traceback
         traceback.print_exc()
         return None
+def new_function(y , sr):
+    """Placeholder for new functionality"""
+    # print("This is a placeholder function for future enhancements.")
+    transcript_text = transcribe_audio(y , sr)
+    emotion, confidence, emotion_probs = prediction_classification(y , sr)
+    print(f"Emotion classification completed: {emotion} ({confidence})")
+    result = {
+            "timestamp": datetime.now,
+            # "call_sid": call_sid,
+            "transcript": transcript_text,
+            "emotion": emotion,
+            "confidence": confidence,
+            "emotion_probs": emotion_probs,
+            # "audio_file": audio_file_path
+        }
+        
+    print(f"Returning result: {result}")
+    return result
 
 def save_live_worker_result(result: dict, output_dir: str = "results"):
     """Save live worker result to file"""

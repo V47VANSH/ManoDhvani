@@ -94,73 +94,73 @@ def classify_emergency(text):
         print(f"Error in classification: {e}")
         # return {"category": "error:classification_failed", "urgency": "normal"}
         return response
+if __name__ == "__main__":
+    # Test cases including long paragraph
+    test_cases = [
+        # Original test cases
+        "pati ne bahut maar peet ki ghar ch",
+        "aag lag gayi ghar mein",
+        "accident ho gaya highway pe",
+        "chest pain ho raha hai",
+        """Main aaj subah office ja raha tha jab mujhe phone aaya. Mere ghar mein kuch problem ho gayi thi. 
+        Jab main ghar pahuncha to dekha ki mere pati ne mujhe bahut maar peet ki hai aur ab wo gusse mein hai. 
+        Bachche dar gaye hain aur main help chahti hun. Please koi police bhejo ya kuch karo. 
+        Situation bahut serious hai aur main dar gayi hun. Pati ne mujhe threaten kiya hai ki wo aur bhi 
+        violence karega agar main kisi ko bataungi. Main safe nahi feel kar rahi.""",
+        
+        # Short emergency phrases
+        "help fire",
+        "aag",
+        "chori",
+        "accident",
+        "dard",
+        "maar peet",
+        "fraud call",
+        "bleeding",
+        
+        # Medium length scenarios
+        "Mera ghar pe fire lag gayi hai. Smoke everywhere. Please fire brigade bhejo urgent",
+        "Someone stole my bike from parking. Thief dekha maine but wo bhag gaya",
+        "Car accident hua hai GT road pe. Two cars crashed. Medical help chahiye",
+        "Chest mein bahut pain hai. Heart attack lagta hai. Hospital jana hai turant",
+        "Online fraud hua hai. Bank account se paisa chala gaya. Credit card misuse",
+        
+        # Longer detailed scenarios
+        """Namaste, main ek emergency report karna chahti hun. Kal raat mere husband ne mujhe bahut mara hai. 
+        Wo daaru pee ke ghar aaya tha aur choti si baat pe gussa ho gaya. Mere face pe marks aa gaye hain 
+        aur shoulder mein bhi pain hai. Bachche bahut dar gaye the aur ro rahe the. Maine kisi ko nahi bataya 
+        tha lekin ab main dar gayi hun kyunki wo kehta hai agar police ko bataya to aur bhi maarega. 
+        Please mujhe help karo. Main safe nahi hun ghar mein.""",
+        
+        """Emergency hai boss. Main truck driver hun aur abhi highway pe accident ho gaya hai. 
+        Meri truck aur ek car mein takkar ho gayi hai. Car wale log injured hain, blood aa raha hai unka. 
+        Ek aadmi behosh hai aur ek aurat ro rahi hai. Mujhe bhi leg mein chot aayi hai but main thik hun. 
+        Location hai NH-1 pe, Delhi ke paas milestone 45. Please ambulance aur police bhejo jaldi. 
+        Traffic jam bhi ho raha hai yahan. Situation serious hai.""",
+        
+        """Main financial fraud ka victim hun. Last week mujhe phone aaya tha ek person ne kaha 
+        bank se call kar raha hai. Usne mera OTP manga aur main de diya kyunki wo bank employee 
+        laga. Phir usne mere account se 50,000 rupees transfer kar diye. Maine bank ko call kiya 
+        to pata chala ki ye fraud tha. Account block kar diya hai but paisa recover nahi hua. 
+        Police complaint file karni hai aur cyber crime report banana hai. Phone number bhi hai 
+        us fraud caller ka. Please help karo paisa wapas dilwane mein.""",
+        
+        # Mixed language examples
+        "Fire emergency - ghar mein aag lag gayi. Dhuan bahut hai",
+        "Medical emergency hai yaar. Mom ko heart problem ho raha",
+        "Robbery hua hai mere shop mein. Thieves ne sab kuch loot liya",
+        
+        # Non-urgent examples
+        "Mere dog ko vet ke paas le jana hai. Wo thoda sick lag raha hai",
+        "Electricity bill ka problem hai. Connection cut ho gaya hai",
+        "Paani ki supply band hai 2 din se. Municipal office mein complaint karni hai"
+    ]
 
-# Test cases including long paragraph
-test_cases = [
-    # Original test cases
-    "pati ne bahut maar peet ki ghar ch",
-    "aag lag gayi ghar mein",
-    "accident ho gaya highway pe",
-    "chest pain ho raha hai",
-    """Main aaj subah office ja raha tha jab mujhe phone aaya. Mere ghar mein kuch problem ho gayi thi. 
-    Jab main ghar pahuncha to dekha ki mere pati ne mujhe bahut maar peet ki hai aur ab wo gusse mein hai. 
-    Bachche dar gaye hain aur main help chahti hun. Please koi police bhejo ya kuch karo. 
-    Situation bahut serious hai aur main dar gayi hun. Pati ne mujhe threaten kiya hai ki wo aur bhi 
-    violence karega agar main kisi ko bataungi. Main safe nahi feel kar rahi.""",
-    
-    # Short emergency phrases
-    "help fire",
-    "aag",
-    "chori",
-    "accident",
-    "dard",
-    "maar peet",
-    "fraud call",
-    "bleeding",
-    
-    # Medium length scenarios
-    "Mera ghar pe fire lag gayi hai. Smoke everywhere. Please fire brigade bhejo urgent",
-    "Someone stole my bike from parking. Thief dekha maine but wo bhag gaya",
-    "Car accident hua hai GT road pe. Two cars crashed. Medical help chahiye",
-    "Chest mein bahut pain hai. Heart attack lagta hai. Hospital jana hai turant",
-    "Online fraud hua hai. Bank account se paisa chala gaya. Credit card misuse",
-    
-    # Longer detailed scenarios
-    """Namaste, main ek emergency report karna chahti hun. Kal raat mere husband ne mujhe bahut mara hai. 
-    Wo daaru pee ke ghar aaya tha aur choti si baat pe gussa ho gaya. Mere face pe marks aa gaye hain 
-    aur shoulder mein bhi pain hai. Bachche bahut dar gaye the aur ro rahe the. Maine kisi ko nahi bataya 
-    tha lekin ab main dar gayi hun kyunki wo kehta hai agar police ko bataya to aur bhi maarega. 
-    Please mujhe help karo. Main safe nahi hun ghar mein.""",
-    
-    """Emergency hai boss. Main truck driver hun aur abhi highway pe accident ho gaya hai. 
-    Meri truck aur ek car mein takkar ho gayi hai. Car wale log injured hain, blood aa raha hai unka. 
-    Ek aadmi behosh hai aur ek aurat ro rahi hai. Mujhe bhi leg mein chot aayi hai but main thik hun. 
-    Location hai NH-1 pe, Delhi ke paas milestone 45. Please ambulance aur police bhejo jaldi. 
-    Traffic jam bhi ho raha hai yahan. Situation serious hai.""",
-    
-    """Main financial fraud ka victim hun. Last week mujhe phone aaya tha ek person ne kaha 
-    bank se call kar raha hai. Usne mera OTP manga aur main de diya kyunki wo bank employee 
-    laga. Phir usne mere account se 50,000 rupees transfer kar diye. Maine bank ko call kiya 
-    to pata chala ki ye fraud tha. Account block kar diya hai but paisa recover nahi hua. 
-    Police complaint file karni hai aur cyber crime report banana hai. Phone number bhi hai 
-    us fraud caller ka. Please help karo paisa wapas dilwane mein.""",
-    
-    # Mixed language examples
-    "Fire emergency - ghar mein aag lag gayi. Dhuan bahut hai",
-    "Medical emergency hai yaar. Mom ko heart problem ho raha",
-    "Robbery hua hai mere shop mein. Thieves ne sab kuch loot liya",
-    
-    # Non-urgent examples
-    "Mere dog ko vet ke paas le jana hai. Wo thoda sick lag raha hai",
-    "Electricity bill ka problem hai. Connection cut ho gaya hai",
-    "Paani ki supply band hai 2 din se. Municipal office mein complaint karni hai"
-]
-
-print("Emergency Classification Results:")
-print("=" * 50)
-for i, test_text in enumerate(test_cases, 1):
-    result = classify_emergency(test_text)
-    print(f"{i}. Text: '{test_text[:60]}{'...' if len(test_text) > 60 else ''}'")
-    print(f"   Category: {result['category']}")
-    print(f"   Urgency: {result['urgency']}")
-    print()
+    print("Emergency Classification Results:")
+    print("=" * 50)
+    for i, test_text in enumerate(test_cases, 1):
+        result = classify_emergency(test_text)
+        print(f"{i}. Text: '{test_text[:60]}{'...' if len(test_text) > 60 else ''}'")
+        print(f"   Category: {result['category']}")
+        print(f"   Urgency: {result['urgency']}")
+        print()
