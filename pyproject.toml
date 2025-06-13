@@ -30,4 +30,6 @@ dependencies = [
     "twilio>=9.6.2",
     "pyaudio>=0.2.14",
     "python-multipart>=0.0.20",
+    "speechrecognition>=3.14.3",
+    "pywhatkit>=5.4",
 ]

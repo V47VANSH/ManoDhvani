@@ -1,116 +1,5 @@
-# from fastapi import FastAPI, File, UploadFile, HTTPException
-# from fastapi.middleware.cors import CORSMiddleware
-# import uvicorn
-# import tempfile
-# import os
-# import json
-# from datetime import datetime
-
-# # Import your existing modules
-# try:
-#     from whisper_transcriber import transcribe_audio
-#     from components.emotion_classifier import classify_emotion
-#     from components.urgency_classifier import classify_urgency
-#     from NLP.nlp_analysis import calculate_urgency
-#     from components.log_manager import save_to_log, get_logs
-# except ImportError as e:
-#     print(f"Warning: Could not import some modules: {e}")
-#     # Mock functions for development
-#     def transcribe_audio(path): return "Sample transcript text"
-#     def classify_emotion(audio_bytes, filename): return ("Distressed", 0.87, {"Distressed": 0.87, "Anxious": 0.13})
-#     def classify_urgency(text): return "Medical Emergency"
-#     def calculate_urgency(text): return (85.2, "High")
-#     def save_to_log(*args): pass
-#     def get_logs(): return []
-
-# app = FastAPI(title="Emergency Call Analyzer API", version="1.0.0")
-
-# # Add CORS middleware
-# app.add_middleware(
-#     CORSMiddleware,
-#     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
-#     allow_credentials=True,
-#     allow_methods=["*"],
-#     allow_headers=["*"],
-# )
-
-# @app.get("/")
-# async def root():
-#     return {"message": "Emergency Call Analyzer API", "status": "running"}
-
-# @app.post("/analyze")
-# async def analyze_audio(audio: UploadFile = File(...)):
-#     """Analyze uploaded audio file for emotion, urgency, and transcription."""
-    
-#     if not audio.content_type.startswith('audio/'):
-#         raise HTTPException(status_code=400, detail="File must be an audio file")
-    
-#     try:
-#         # Save uploaded file temporarily
-#         with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp_file:
-#             audio_bytes = await audio.read()
-#             tmp_file.write(audio_bytes)
-#             temp_audio_path = tmp_file.name
-        
-#         # Process audio
-#         transcript = transcribe_audio(temp_audio_path)
-#         emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=audio.filename)
-#         category = classify_urgency(transcript)
-#         percentage, urgency_level = calculate_urgency(transcript)
-        
-#         # Save to log
-#         save_to_log(
-#             audio.filename,
-#             emotion, confidence,
-#             urgency_level, category, percentage,
-#             transcript
-#         )
-        
-#         # Clean up temporary file
-#         os.unlink(temp_audio_path)
-        
-#         return {
-#             "filename": audio.filename,
-#             "transcript": transcript,
-#             "emotion": emotion,
-#             "confidence": confidence,
-#             "emotion_probs": emotion_probs,
-#             "category": category,
-#             "urgency_level": urgency_level,
-#             "percentage": percentage,
-#             "timestamp": datetime.now().isoformat()
-#         }
-        
-#     except Exception as e:
-#         # Clean up temporary file if it exists
-#         if 'temp_audio_path' in locals():
-#             try:
-#                 os.unlink(temp_audio_path)
-#             except:
-#                 pass
-#         raise HTTPException(status_code=500, detail=f"Error processing audio: {str(e)}")
-
-# @app.get("/logs")
-# async def get_analysis_logs():
-#     """Get all analysis logs."""
-#     try:
-#         logs = get_logs()
-#         return {"logs": logs}
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Error fetching logs: {str(e)}")
-
-# @app.get("/test")
-# async def test_connection():
-#     """Test API connectivity and system status."""
-#     return {
-#         "status": "OK",
-#         "timestamp": datetime.now().isoformat(),
-#         "message": "API is working correctly"
-#     }
-
-# if __name__ == "__main__":
-#     uvicorn.run(app, host="0.0.0.0", port=8000)
 from fastapi import FastAPI, Request, WebSocket, HTTPException
+from fastapi import FastAPI, Request, WebSocket, HTTPException, File, UploadFile
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
@@ -127,6 +16,22 @@ import websockets
 import base64
 import wave
 import io
+import subprocess
+import tempfile
+import shutil
+
+# Add this import at the top
+try:
+    from Liveworker import process_audio_file_with_live_worker
+except ImportError:
+    def process_audio_file_with_live_worker(path):
+        return {
+            "transcript": "Sample live transcript",
+            "emotion": "Neutral", 
+            "confidence": 0.85,
+            "emotion_probs": {"Neutral": 0.85, "Anxious": 0.15},
+            "timestamp": datetime.utcnow()
+        }
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -155,87 +60,14 @@ twilio_client = Client(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN)
 active_calls: Dict[str, dict] = {}
 call_recordings: Dict[str, dict] = {}
 
-# Pydantic models
-class CallEvent(BaseModel):
-    call_sid: str
-    event_type: str
-    timestamp: datetime
-    data: Optional[dict] = None
+# Storage for active live calls
+live_calls: Dict[str, dict] = {}
 
-class CallSummary(BaseModel):
-    call_sid: str
-    from_number: str
-    to_number: str
-    duration: Optional[int] = None
-    recording_url: Optional[str] = None
-    transcription: Optional[str] = None
-    events: List[CallEvent] = []
-
-# Event chain processor
-class CallEventChain:
-    def __init__(self, call_sid: str):
-        self.call_sid = call_sid
-        self.events = []
-    
-    async def trigger_event_chain(self):
-        """Main event chain that triggers when call connects"""
-        try:
-            # Event 1: Log call start
-            await self.log_event("call_connected", {"message": "Call connected successfully"})
-            
-            # Event 2: Start transcription service
-            await self.start_transcription_service()
-            
-            # Event 3: Initialize audio buffer
-            await self.initialize_audio_buffer()
-            
-            # Event 4: Set up real-time processing
-            await self.setup_realtime_processing()
-            
-            # Event 5: Custom business logic (modify as needed)
-            await self.custom_business_logic()
-            
-        except Exception as e:
-            logger.error(f"Error in event chain for call {self.call_sid}: {str(e)}")
-    
-    async def log_event(self, event_type: str, data: dict):
-        event = CallEvent(
-            call_sid=self.call_sid,
-            event_type=event_type,
-            timestamp=datetime.utcnow(),
-            data=data
-        )
-        self.events.append(event)
-        logger.info(f"Event logged: {event_type} for call {self.call_sid}")
-    
-    async def start_transcription_service(self):
-        """Initialize transcription for the call"""
-        await self.log_event("transcription_started", {"service": "speech_to_text"})
-        # Initialize your preferred transcription service here
-        # (Google Speech-to-Text, AWS Transcribe, Azure Speech, etc.)
-    
-    async def initialize_audio_buffer(self):
-        """Set up audio buffer for processing"""
-        if self.call_sid not in active_calls:
-            active_calls[self.call_sid] = {
-                "audio_buffer": [],
-                "transcription_buffer": "",
-                "start_time": datetime.utcnow(),
-                "status": "active"
-            }
-        await self.log_event("audio_buffer_initialized", {"buffer_size": 0})
-    
-    async def setup_realtime_processing(self):
-        """Configure real-time audio processing"""
-        await self.log_event("realtime_processing_started", {"processor": "live_audio"})
-        # Set up your real-time processing pipeline here
-    
-    async def custom_business_logic(self):
-        """Add your custom business logic here"""
-        await self.log_event("custom_logic_executed", {"action": "business_rules_applied"})
-        # Add your specific business logic
+####################################################################################
+####################################################################################
 
 # Twilio webhook endpoints
+
 @app.api_route("/voice", methods=["GET", "POST"])
 async def voice(request: Request):
     """Respond to incoming phone calls with a 'Hello world' message"""
@@ -247,9 +79,164 @@ async def voice(request: Request):
     
     return Response(content=str(resp), media_type="application/xml")
 
+####################################################################################
+####################################################################################
+
+
+@app.websocket("/ws/live-recording")
+async def live_recording_endpoint(websocket: WebSocket):
+    await websocket.accept()
+    print("WebSocket connection established")
+    init_segment = None
+    chunk_idx = 0
+    firstchunk = None
+    full_transcript = ""
+    try:
+        while True:
+            msg_str = await websocket.receive_text()
+            msg = json.loads(msg_str)
+            if msg.get("type") == "audio_chunk":
+                chunk = base64.b64decode(msg["data"])
+                print(f"[Chunk #{chunk_idx+1}] raw bytes: {len(chunk)}")
+                # isolate failures so connection stays alive
+                try:
+                    if init_segment is None:
+                        init_segment = chunk
+                        data_to_proc = chunk
+                    else:
+                        
+                        data_to_proc = init_segment + chunk
+                        
+
+                    proc = subprocess.Popen(
+                        ['ffmpeg','-f','webm','-i','pipe:0','-ar','16000','-ac','1','-f','wav','pipe:1'],
+                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                    )
+                    wav_bytes, stderr = proc.communicate(data_to_proc)
+                    if stderr:
+                        print(f"ffmpeg stderr: {stderr.decode(errors='ignore')}")
+                    print(f"[Chunk #{chunk_idx+1}] wav bytes: {len(wav_bytes)}")
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmpf:
+                        tmpf.write(wav_bytes)
+                        temp_wav = tmpf.name
+                    result = process_audio_file_with_live_worker(temp_wav)
+                    # normalize timestamp
+                    ts = result.get("timestamp")
+                    if callable(ts):
+                        ts = ts()
+                    if isinstance(ts, datetime):
+                        ts = ts.isoformat()
+                    result["timestamp"] = ts
+                    os.unlink(temp_wav)
+                    if result:
+                        chunk_idx += 1
+                        if chunk_idx  == 1:
+                            firstchunk = result["transcript"]
+                        else:
+                            result["transcript"] = result["transcript"][len(firstchunk):]
+                        full_transcript += result["transcript"]
+                        await websocket.send_text(json.dumps({
+                            "chunk": chunk_idx,
+                            "timestamp": result["timestamp"],
+                            "transcript": full_transcript,
+                            "emotion": result["emotion"],
+                            "confidence": result["confidence"],
+                            "emotion_probs": result["emotion_probs"]
+                           
+                        }))
+                # try:
+                #     if init_segment is None:
+                #         init_segment = chunk
+                #         data_to_proc = chunk
+                #     else:
+                #         init_segment += chunk 
+                #         data_to_proc = init_segment 
+                        
+
+                #     proc = subprocess.Popen(
+                #         ['ffmpeg','-f','webm','-i','pipe:0','-ar','16000','-ac','1','-f','wav','pipe:1'],
+                #         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                #     )
+                #     wav_bytes, stderr = proc.communicate(data_to_proc)
+                #     if stderr:
+                #         print(f"ffmpeg stderr: {stderr.decode(errors='ignore')}")
+                #     print(f"[Chunk #{chunk_idx+1}] wav bytes: {len(wav_bytes)}")
+                #     with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmpf:
+                #         tmpf.write(wav_bytes)
+                #         temp_wav = tmpf.name
+                #     result = process_audio_file_with_live_worker(temp_wav)
+                #     os.unlink(temp_wav)
+                #     if result:
+                #         # chunk_idx += 1
+                #         # if chunk_idx  == 1:
+                #         #     firstchunk = result["transcript"]
+                #         # else:
+                #         #     result["transcript"] = result["transcript"][len(firstchunk):]
+                #         # full_transcript += result["transcript"]
+                #         await websocket.send_text(json.dumps({
+                #             "chunk": chunk_idx,
+                #             "timestamp": result["timestamp"],
+                #             "transcript": result["transcript"],
+                #             "emotion": result["emotion"],
+                #             "confidence": result["confidence"],
+                #             "emotion_probs": result["emotion_probs"]
+                           
+                #         }))
+
+                except Exception as e:
+                    print(f"Error processing chunk #{chunk_idx+1}: {e}")
+                    continue
+    except Exception as e:
+        print(f"WebSocket error: {e}")
+    finally:
+        print("WebSocket connection closed")
+
+
+@app.post("/upload-audio")
+async def upload_audio(file: UploadFile = File(...)):
+    """Process uploaded audio file using Liveworker"""
+    try:
+        # Save uploaded file temporarily
+        with tempfile.NamedTemporaryFile(delete=False, suffix=f".{file.filename.split('.')[-1]}") as tmp_file:
+            shutil.copyfileobj(file.file, tmp_file)
+            temp_file_path = tmp_file.name
+        
+        # Process with Liveworker
+        result = process_audio_file_with_live_worker(temp_file_path)
+        # normalize timestamp
+        ts = result.get("timestamp")
+        if callable(ts):
+            ts = ts()
+        if isinstance(ts, datetime):
+            ts = ts.isoformat()
+        result["timestamp"] = ts
+        
+        # Clean up temp file
+        os.unlink(temp_file_path)
+        
+        if result:
+            return {
+                "status": "success",
+                "filename": file.filename,
+                "transcript": result["transcript"],
+                "emotion": result["emotion"],
+                "confidence": result["confidence"],
+                "emotion_probs": result["emotion_probs"],
+                "timestamp": result["timestamp"]
+            }
+        else:
+            raise HTTPException(status_code=500, detail="Failed to process audio file")
+            
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error processing file: {str(e)}")
+
+
+####################################################################################
+####################################################################################
+
 @app.post("/webhook/voice")
 async def handle_incoming_call(request: Request):
-    """Handle incoming Twilio voice calls"""
+    """Handle incoming Twilio voice calls with live streaming"""
     try:
         form_data = await request.form()
         call_sid = form_data.get("CallSid")
@@ -258,281 +245,377 @@ async def handle_incoming_call(request: Request):
         
         logger.info(f"Incoming call: {call_sid} from {from_number} to {to_number}")
         
-        # Create TwiML response
+        # Initialize live call tracking
+        live_calls[call_sid] = {
+            "from_number": from_number,
+            "to_number": to_number,
+            "start_time": datetime.utcnow(),
+            "status": "active",
+            "transcript": "",
+            "last_emotion": None,
+            "audio_buffer": [],
+            "last_processed": datetime.utcnow()
+        }
+        
+        # Create TwiML response with media streaming
         response = VoiceResponse()
         
-        # Start with greeting message
-        response.say("Please record your message. Your call may be recorded for quality purposes.", voice="alice")
+        # Greeting message
+        response.say("Emergency services connected. Please describe your situation clearly.", voice="alice")
         
-        # Start recording
+        # Set up media stream for real-time audio processing
+        connect = Connect()
+        # Update to use localhost for development
+        stream = Stream(url=f"ws://localhost:8000/websocket/call/{call_sid}")
+        connect.append(stream)
+        response.append(connect)
+        
+        # Also start recording for backup
+        # response.record(
+        #     timeout=300,  # 5 minutes max
+        #     finish_on_key="#",
+        #     # action=f"/webhook/recording/{call_sid}",
+        #     # recording_status_callback=f"/webhook/recording-status/{call_sid}",
+        #     transcribe=True,
+        #     # transcribe_callback=f"/webhook/transcription/{call_sid}"
+        # )
         response.record(
-            timeout=30,
-            finish_on_key="#",
-            action=f"/webhook/recording/{call_sid}",
-            recording_status_callback=f"/webhook/recording-status/{call_sid}",
-            transcribe=True,
-            transcribe_callback=f"/webhook/transcription/{call_sid}"
+            timeout=8
         )
+
+    # End the call with <Hangup>
+        response.hangup()
+
+        logger.info(str(response))
         
-        # Set up media stream for real-time audio
-        # connect = Connect()
-        # stream = Stream(url=f"wss://your-domain.com/websocket/media/{call_sid}")
-        # connect.append(stream)
-        # response.append(connect)
-        
-        # Initialize event chain
-        # event_chain = CallEventChain(call_sid)
-        # asyncio.create_task(event_chain.trigger_event_chain())
+        # Immediately notify frontend of new call
+        await broadcast_live_call_update(call_sid, {
+            "call_sid": call_sid,
+            "from_number": from_number,
+            "to_number": to_number,
+            "status": "active",
+            "start_time": live_calls[call_sid]["start_time"].isoformat(),
+            "transcript": "",
+            "emotion": None,
+            "confidence": None
+        })
+        # Start the live‐call processor (business logic)
+        # asyncio.create_task(start_live_call_processing(call_sid))
+        # NOTE: do NOT call live_call_endpoint() here – FastAPI already
+        #       exposes it at /websocket/call/{call_sid} for Twilio to connect.
         
         return Response(content=str(response), media_type="application/xml")
         
     except Exception as e:
         logger.error(f"Error handling incoming call: {str(e)}")
         raise HTTPException(status_code=500, detail="Internal server error")
+    # try:
+    #     form_data = await request.form()
+    #     call_sid = form_data.get("CallSid")
+    #     from_number = form_data.get("From")
+    #     to_number = form_data.get("To")
+        
+    #     logger.info(f"Incoming call: {call_sid} from {from_number} to {to_number}")
+        
+    #     # Initialize live call tracking
+    #     live_calls[call_sid] = {
+    #         "from_number": from_number,
+    #         "to_number": to_number,
+    #         "start_time": datetime.utcnow(),
+    #         "status": "active",
+    #         "transcript": "",
+    #         "last_emotion": None,
+    #         "audio_buffer": [],
+    #         "last_processed": datetime.utcnow()
+    #     }
+        
+    #     # Create TwiML response with media streaming
+    #     response = VoiceResponse()
+        
+    #     # Greeting message
+    #     response.say("Emergency services connected. Please describe your situation clearly.", voice="alice")
+        
+    #     # Set up media stream for real-time audio processing
+    #     connect = Connect()
+    #     # Update to use localhost for development
+    #     stream = Stream(url=f"ws://localhost:8000/websocket/call/{call_sid}")
+    #     connect.append(stream)
+    #     response.append(connect)
+        
+    #     # Also start recording for backup
+    #     response.record(
+    #         timeout=300,  # 5 minutes max
+    #         finish_on_key="#",
+    #         action=f"/webhook/recording/{call_sid}",
+    #         recording_status_callback=f"/webhook/recording-status/{call_sid}",
+    #         transcribe=True,
+    #         transcribe_callback=f"/webhook/transcription/{call_sid}"
+    #     )
+        
+    #     # Immediately notify frontend of new call and start processing
+    #     await broadcast_live_call_update(call_sid, {
+    #         "call_sid": call_sid,
+    #         "from_number": from_number,
+    #         "to_number": to_number,
+    #         "status": "active",
+    #         "start_time": live_calls[call_sid]["start_time"].isoformat(),
+    #         "transcript": "",
+    #         "emotion": None,
+    #         "confidence": None
+    #     })
+        
+    #     # Start the live processing task for this call
+    #     asyncio.create_task(start_live_call_processing(call_sid))
+        
+    #     return Response(content=str(response), media_type="application/xml")
+        
+    # except Exception as e:
+    #     logger.error(f"Error handling incoming call: {str(e)}")
+    #     raise HTTPException(status_code=500, detail="Internal server error")
+
+async def start_live_call_processing(call_sid: str):
+    """Start live call processing for a specific call"""
+    logger.info(f"Starting live call processing for {call_sid}")
     
+    # Notify frontend that processing has started
+    await broadcast_live_call_update(call_sid, {
+        "call_sid": call_sid,
+        "status": "processing_started",
+        "message": "Live audio processing initiated"
+    })
 
-# @app.post("/testlive")
-# async def test_live_call(request: Request):
-#     """Test live call handling"""
-#     try:
-#         form_data = await request.form()
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-@app.post("/webhook/recording/{call_sid}")
-async def handle_recording_complete(call_sid: str, request: Request):
-    """Handle recording completion"""
-    try:
-        form_data = await request.form()
-        recording_url = form_data.get("RecordingUrl")
-        recording_duration = form_data.get("RecordingDuration")
-        
-        # Store recording details
-        if call_sid not in call_recordings:
-            call_recordings[call_sid] = {}
-        
-        call_recordings[call_sid].update({
-            "recording_url": recording_url,
-            "duration": int(recording_duration) if recording_duration else 0,
-            "completed_at": datetime.utcnow()
-        })
-        
-        logger.info(f"Recording completed for call {call_sid}: {recording_url}")
-        
-        # Continue with call or hang up
-        response = VoiceResponse()
-        response.say("Thank you for your message. Goodbye!", voice="alice")
-        response.hangup()
-        
-        return Response(content=str(response), media_type="application/xml")
-        
-    except Exception as e:
-        logger.error(f"Error handling recording completion: {str(e)}")
-        raise HTTPException(status_code=500, detail="Internal server error")
-
-@app.post("/webhook/recording-status/{call_sid}")
-async def handle_recording_status(call_sid: str, request: Request):
-    """Handle recording status updates"""
-    try:
-        form_data = await request.form()
-        recording_status = form_data.get("RecordingStatus")
-        
-        logger.info(f"Recording status for call {call_sid}: {recording_status}")
-        
-        if recording_status == "completed":
-            # Trigger post-call processing
-            asyncio.create_task(process_completed_call(call_sid))
-        
-        return {"status": "ok"}
-        
-    except Exception as e:
-        logger.error(f"Error handling recording status: {str(e)}")
-        raise HTTPException(status_code=500, detail="Internal server error")
-
-@app.post("/webhook/transcription/{call_sid}")
-async def handle_transcription(call_sid: str, request: Request):
-    """Handle transcription results"""
-    try:
-        form_data = await request.form()
-        transcription_text = form_data.get("TranscriptionText")
-        
-        if call_sid in call_recordings:
-            call_recordings[call_sid]["transcription"] = transcription_text
-        
-        logger.info(f"Transcription completed for call {call_sid}")
-        
-        return {"status": "ok"}
-        
-    except Exception as e:
-        logger.error(f"Error handling transcription: {str(e)}")
-        raise HTTPException(status_code=500, detail="Internal server error")
 
 # WebSocket for real-time audio streaming
-@app.websocket("/websocket/media/{call_sid}")
-async def websocket_media_stream(websocket: WebSocket, call_sid: str):
-    """Handle real-time audio streaming via WebSocket"""
+@app.websocket("/websocket/call/{call_sid}")
+async def live_call_endpoint(websocket: WebSocket, call_sid: str):
+    """Handle real-time audio streaming from Twilio calls with 10-second chunk processing"""
     await websocket.accept()
-    logger.info(f"WebSocket connected for call {call_sid}")
+    logger.info(f"Live call WebSocket connected for {call_sid}")
+    
+    audio_buffer = []
+    last_process_time = datetime.utcnow()
+    chunk_count = 0
+    full_transcript = ""
     
     try:
         while True:
-            # Receive audio data from Twilio
             data = await websocket.receive_text()
             audio_data = json.loads(data)
             
             if audio_data.get("event") == "media":
-                # Process real-time audio
-                await process_realtime_audio(call_sid, audio_data["media"]["payload"])
+                try:
+                    # Decode Twilio's base64 audio payload (mulaw format)
+                    audio_payload = audio_data["media"]["payload"]
+                    chunk = base64.b64decode(audio_payload)
+                    
+                    # Add to buffer
+                    audio_buffer.append(chunk)
+                    
+                    # Check if 10 seconds have passed or buffer is large enough
+                    current_time = datetime.utcnow()
+                    time_diff = (current_time - last_process_time).total_seconds()
+                    
+                    # Process every 10 seconds or when buffer gets large
+                    if time_diff >= 10.0 or len(audio_buffer) >= 80:  # ~80 chunks = ~10 seconds at 8kHz
+                        logger.info(f"Processing 10-second chunk for call {call_sid}, buffer size: {len(audio_buffer)}")
+                        
+                        # Combine all audio chunks
+                        combined_audio = b''.join(audio_buffer)
+                        
+                        # Convert mulaw to WAV using ffmpeg
+                        proc = subprocess.Popen(
+                            ['ffmpeg', '-f', 'mulaw', '-ar', '8000', '-i', 'pipe:0', 
+                             '-ar', '16000', '-ac', '1', '-f', 'wav', 'pipe:1'],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                        )
+                        wav_bytes, stderr = proc.communicate(combined_audio)
+                        
+                        if len(wav_bytes) > 44:  # Valid WAV file should be > header size
+                            with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmpf:
+                                tmpf.write(wav_bytes)
+                                temp_wav = tmpf.name
+                            
+                            try:
+                                # Process with Liveworker
+                                result = process_audio_file_with_live_worker(temp_wav)
+                                os.unlink(temp_wav)
+                                
+                                if result:
+                                    # Normalize timestamp
+                                    ts = result.get("timestamp")
+                                    if callable(ts):
+                                        ts = ts()
+                                    if isinstance(ts, datetime):
+                                        ts = ts.isoformat()
+                                    
+                                    chunk_count += 1
+                                    
+                                    # Append new transcript to full transcript
+                                    new_transcript = result.get("transcript", "")
+                                    if new_transcript:
+                                        full_transcript += f" {new_transcript}"
+                                    
+                                    # Update live call data
+                                    if call_sid in live_calls:
+                                        live_calls[call_sid].update({
+                                            "transcript": full_transcript.strip(),
+                                            "last_emotion": result["emotion"],
+                                            "confidence": result["confidence"],
+                                            "emotion_probs": result["emotion_probs"],
+                                            "last_update": ts,
+                                            "chunk_count": chunk_count
+                                        })
+                                    
+                                    # Broadcast to frontend
+                                    await broadcast_live_call_update(call_sid, {
+                                        "call_sid": call_sid,
+                                        "chunk": chunk_count,
+                                        "timestamp": ts,
+                                        "transcript": full_transcript.strip(),
+                                        "emotion": result["emotion"],
+                                        "confidence": result["confidence"],
+                                        "emotion_probs": result["emotion_probs"],
+                                        "from_number": live_calls.get(call_sid, {}).get("from_number"),
+                                        "status": "active",
+                                        "processing_time": time_diff
+                                    })
+                                    
+                                    logger.info(f"Processed chunk {chunk_count} for call {call_sid}: {result['emotion']} ({result['confidence']:.2f})")
+                                    
+                            except Exception as e:
+                                logger.error(f"Error processing audio chunk for {call_sid}: {e}")
+                        
+                        # Reset buffer and timer
+                        audio_buffer = []
+                        last_process_time = current_time
+                
+                except Exception as e:
+                    logger.error(f"Error processing media data for {call_sid}: {e}")
+                    continue
+                    
             elif audio_data.get("event") == "start":
                 logger.info(f"Media stream started for call {call_sid}")
+                
             elif audio_data.get("event") == "stop":
                 logger.info(f"Media stream stopped for call {call_sid}")
+                
+                # Process any remaining audio in buffer
+                if audio_buffer:
+                    logger.info(f"Processing final chunk for call {call_sid}")
+                    # Process remaining audio similar to above
+                    # ... (same processing logic as above)
+                
+                if call_sid in live_calls:
+                    live_calls[call_sid]["status"] = "ended"
+                    live_calls[call_sid]["end_time"] = datetime.utcnow()
                 break
                 
     except Exception as e:
         logger.error(f"WebSocket error for call {call_sid}: {str(e)}")
     finally:
         await websocket.close()
+        logger.info(f"Live call WebSocket closed for {call_sid}")
 
-async def process_realtime_audio(call_sid: str, audio_payload: str):
-    """Process real-time audio data"""
+# WebSocket connections for frontend
+frontend_connections: List[WebSocket] = []
+
+@app.websocket("/ws/live-calls")
+async def frontend_live_calls(websocket: WebSocket):
+    """WebSocket endpoint for frontend to receive live call updates"""
+    await websocket.accept()
+    frontend_connections.append(websocket)
+    logger.info("Frontend connected to live calls feed")
+    
     try:
-        # Decode base64 audio data
-        audio_data = base64.b64decode(audio_payload)
+        # Send current active calls immediately upon connection
+        active_call_data = [
+            {**call_data, "call_sid": call_sid} 
+            for call_sid, call_data in live_calls.items() 
+            if call_data.get("status") == "active"
+        ]
         
-        # Add to audio buffer
-        if call_sid in active_calls:
-            active_calls[call_sid]["audio_buffer"].append(audio_data)
+        if active_call_data:
+            await websocket.send_text(json.dumps({
+                "type": "active_calls",
+                "calls": active_call_data
+            }))
         
-        # Process audio for transcription, sentiment analysis, etc.
-        # This is where you'd integrate with your real-time processing services
-        await process_audio_chunk(call_sid, audio_data)
+        # Send connection confirmation
+        await websocket.send_text(json.dumps({
+            "type": "connection_status",
+            "status": "connected",
+            "message": "Live call monitoring active",
+            "active_calls_count": len(active_call_data)
+        }))
         
+        # Keep connection alive
+        while True:
+            try:
+                # Wait for ping/pong or other messages
+                message = await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
+                # Echo back for keepalive
+                await websocket.send_text(json.dumps({
+                    "type": "pong",
+                    "timestamp": datetime.utcnow().isoformat()
+                }))
+            except asyncio.TimeoutError:
+                # Send keepalive ping
+                await websocket.send_text(json.dumps({
+                    "type": "ping",
+                    "timestamp": datetime.utcnow().isoformat()
+                }))
+            
     except Exception as e:
-        logger.error(f"Error processing real-time audio for call {call_sid}: {str(e)}")
+        logger.error(f"Frontend WebSocket error: {e}")
+    finally:
+        if websocket in frontend_connections:
+            frontend_connections.remove(websocket)
+        logger.info("Frontend disconnected from live calls feed")
 
-async def process_audio_chunk(call_sid: str, audio_chunk: bytes):
-    """Process individual audio chunks for real-time analysis"""
-    # Implement your real-time audio processing here
-    # Examples:
-    # - Real-time transcription
-    # - Sentiment analysis
-    # - Keyword detection
-    # - Voice activity detection
-    pass
-
-async def process_completed_call(call_sid: str):
-    """Process call after completion"""
-    try:
-        # Compile call data
-        call_data = call_recordings.get(call_sid, {})
-        active_call_data = active_calls.get(call_sid, {})
+async def broadcast_live_call_update(call_sid: str, update_data: dict):
+    """Broadcast live call updates to all connected frontend clients"""
+    if not frontend_connections:
+        return
         
-        # Save complete audio recording
-        if "audio_buffer" in active_call_data:
-            await save_complete_audio_recording(call_sid, active_call_data["audio_buffer"])
-        
-        # Clean up active call data
-        if call_sid in active_calls:
-            del active_calls[call_sid]
-        
-        logger.info(f"Call processing completed for {call_sid}")
-        
-    except Exception as e:
-        logger.error(f"Error processing completed call {call_sid}: {str(e)}")
-
-async def save_complete_audio_recording(call_sid: str, audio_buffer: List[bytes]):
-    """Save the complete audio recording"""
-    try:
-        # Combine all audio chunks
-        complete_audio = b''.join(audio_buffer)
-        
-        # Save to file (implement your storage solution)
-        filename = f"recordings/{call_sid}_{datetime.utcnow().isoformat()}.wav"
-        os.makedirs(os.path.dirname(filename), exist_ok=True)
-        
-        # Convert to WAV format (adjust based on your needs)
-        with wave.open(filename, 'wb') as wav_file:
-            wav_file.setnchannels(1)  # Mono
-            wav_file.setsampwidth(2)  # 16-bit
-            wav_file.setframerate(8000)  # 8kHz (Twilio's default)
-            wav_file.writeframes(complete_audio)
-        
-        # Update call recording data
-        if call_sid in call_recordings:
-            call_recordings[call_sid]["local_audio_file"] = filename
-        
-        logger.info(f"Audio recording saved: {filename}")
-        
-    except Exception as e:
-        logger.error(f"Error saving audio recording for call {call_sid}: {str(e)}")
+    message = json.dumps({
+        "type": "call_update",
+        "data": update_data
+    })
+    
+    # Remove disconnected connections
+    disconnected = []
+    for websocket in frontend_connections:
+        try:
+            await websocket.send_text(message)
+        except:
+            disconnected.append(websocket)
+    
+    for ws in disconnected:
+        frontend_connections.remove(ws)
 
 # API endpoints for frontend
-@app.get("/api/calls")
-async def get_all_calls():
-    """Get all call recordings and data"""
-    return {"calls": call_recordings}
+@app.get("/api/live-calls")
+async def get_live_calls():
+    """Get current active live calls"""
+    return {
+        "calls": [
+            {**call_data, "call_sid": call_sid} 
+            for call_sid, call_data in live_calls.items()
+        ]
+    }
 
-@app.get("/api/calls/{call_sid}")
-async def get_call_details(call_sid: str):
-    """Get details for a specific call"""
-    if call_sid not in call_recordings:
+@app.get("/api/live-calls/{call_sid}")
+async def get_live_call_details(call_sid: str):
+    """Get details for a specific live call"""
+    if call_sid not in live_calls:
         raise HTTPException(status_code=404, detail="Call not found")
     
-    return {"call": call_recordings[call_sid]}
-
-@app.get("/api/calls/{call_sid}/audio")
-async def get_call_audio(call_sid: str):
-    """Get audio file for a specific call"""
-    if call_sid not in call_recordings:
-        raise HTTPException(status_code=404, detail="Call not found")
-    
-    call_data = call_recordings[call_sid]
-    if "local_audio_file" not in call_data:
-        raise HTTPException(status_code=404, detail="Audio file not found")
-    
-    # Return file path or URL (implement based on your storage solution)
-    return {"audio_url": call_data["local_audio_file"]}
-
-@app.post("/api/calls/initiate")
-async def initiate_outbound_call(phone_number: str):
-    """Initiate an outbound call"""
-    try:
-        call = twilio_client.calls.create(
-            to=phone_number,
-            from_=TWILIO_PHONE_NUMBER,
-            url="https://your-domain.com/webhook/voice"
-        )
-        
-        return {"call_sid": call.sid, "status": "initiated"}
-        
-    except Exception as e:
-        logger.error(f"Error initiating outbound call: {str(e)}")
-        raise HTTPException(status_code=500, detail="Failed to initiate call")
+    return {"call": {**live_calls[call_sid], "call_sid": call_sid}}
 
 # Health check endpoint
 @app.get("/health")
 async def health_check():
     return {"status": "healthy", "timestamp": datetime.utcnow()}
-
 if __name__ == "__main__":
     # Ensure recordings directory exists
     os.makedirs("recordings", exist_ok=True)
