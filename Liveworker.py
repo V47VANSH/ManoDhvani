@@ -48,7 +48,7 @@ def record_fixed_duration(seconds=5):
     try:
         while True:
             frames = []
-            for _ in range(int(RATE / CHUNK * 2)):  # 2-second chunks
+            for _ in range(int(RATE / CHUNK * 5)):  # 2-second chunks
                 data = stream.read(CHUNK)
                 frames.append(data)
 
@@ -56,23 +56,25 @@ def record_fixed_duration(seconds=5):
             temp_file = None
             try:
                 with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmpfile:
-                    temp_file = tmpfile.name
+                    temp_file_path = tmpfile.name
                 
                 # Create wave file properly
-                with wave.open(temp_file, 'wb') as wf:
+                with wave.open(temp_file_path, 'wb') as wf:
                     wf.setnchannels(CHANNELS)
                     wf.setsampwidth(p.get_sample_size(FORMAT))
                     wf.setframerate(RATE)
                     wf.writeframes(b''.join(frames))
 
                 # Transcribe audio
-                model = get_whisper_model()
-                transcripted_text = model.transcribe(temp_file)
-                print("📝 Transcript:", transcripted_text["text"])
+                # model = get_whisper_model()
+                # transcripted_text = model.transcribe(temp_file)
+                transcripted_text = transcribe_audio(temp_file_path)
+                print("📝 Transcript:", transcripted_text)
                 
                 # Convert frames to audio bytes for emotion classification
                 audio_bytes = b''.join(frames)
                 emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=None)
+                # emotion, confidence, emotion_probs = prediction_classification(temp_file_path)
                 print("😊 Emotion:", emotion, f"({confidence:.2f})")
                 
             finally:
@@ -89,6 +91,28 @@ def record_fixed_duration(seconds=5):
         stream.stop_stream()
         stream.close()
         p.terminate()
+        # Transcribe
+        model = get_whisper_model()
+        transcripted_text = model.transcribe(temp_file)
+
+        # Emotion analysis
+        audio_bytes = b''.join(frames)
+        emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=None)
+
+        return {
+            "transcript": transcripted_text["text"],
+            "emotion": emotion,
+            "confidence": confidence,
+            "emotion_probs": emotion_probs
+        }
+
+    finally:
+        if temp_file and os.path.exists(temp_file):
+            try:
+                os.unlink(temp_file)
+            except Exception:
+                pass
+
 
 def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = None):
     """Process audio file using live worker functionality"""
