@@ -1,8 +1,7 @@
 'use client';
 
 import { useState, useRef } from 'react';
-
-import Report from '@/components/Report';
+import EmergencyCallReport from '@/components/Emergency_report';
 
 export default function Test() {
  
@@ -189,7 +188,22 @@ export default function Test() {
 
           {uploadResults && (
             <div className="mt-6">
-              <Report result={uploadResults} />
+              <EmergencyCallReport
+                call_sid={uploadResults.call_sid || 'N/A'}
+                timestamp={uploadResults.timestamp || new Date().toISOString()}
+                name={uploadResults.from_no || 'Unknown'}
+                transcript={uploadResults.transcript || ''}
+                majorEmotion={uploadResults.emotion || 'Unknown'}
+                emotionProbs={uploadResults.emotion_probs || {}}
+                confidence={uploadResults.confidence || 0}
+                category={uploadResults.category || 'emergency'}
+                urgency={uploadResults.urgency || 'unknown'}
+                status={uploadResults.processing_status || 'pending'}
+                audioUrl={uploadResults.audio || ''}
+                waveformUrl={uploadResults.waveform || ''}
+                spectrogramUrl={uploadResults.spectrogram || ''}
+                attendedBy={uploadResults.attended_by}
+              />
             </div>
           )}
 
@@ -198,7 +212,22 @@ export default function Test() {
               <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-3">
                 Live Report
               </h3>
-              <Report result={liveResult} />
+              <EmergencyCallReport
+                call_sid={liveResult.call_id || `live-${Date.now()}`}
+                timestamp={liveResult.timestamp || new Date().toISOString()}
+                name={liveResult.caller_name || 'Live Caller'}
+                transcript={liveResult.transcript || ''}
+                majorEmotion={liveResult.emotion || 'Unknown'}
+                emotionProbs={liveResult.emotion_probs || {}}
+                confidence={liveResult.confidence || 0}
+                category={liveResult.category || 'emergency'}
+                urgency={liveResult.urgency || 'unknown'}
+                status={liveResult.status || 'active'}
+                audioUrl={liveResult.audio_url || ''}
+                waveformUrl={liveResult.waveform_url || ''}
+                spectrogramUrl={liveResult.spectrogram_url || ''}
+                attendedBy={liveResult.attended_by}
+              />
             </div>
           )}
 

@@ -12,6 +12,7 @@ import os
 from datetime import datetime
 import speech_recognition as sr
 from pydub import AudioSegment
+from test_final import predict_emotion
 
 recognizer = sr.Recognizer()
 # text = recognizer.recognize_google(audio)
@@ -107,12 +108,12 @@ def record_fixed_duration(seconds=5):
             "emotion_probs": emotion_probs
         }
 
-    finally:
-        if temp_file and os.path.exists(temp_file):
-            try:
-                os.unlink(temp_file)
-            except Exception:
-                pass
+    # finally:
+    #     if temp_file and os.path.exists(temp_file):
+    #         try:
+    #             os.unlink(temp_file)
+    #         except Exception:
+    #             pass
 
 
 def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = None):
@@ -175,8 +176,9 @@ def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = No
             
             # Classify emotion
             # emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=os.path.basename(audio_file_path))
-            y , sr = convert_audio_to_array(audio_file_path)
-            emotion, confidence, emotion_probs = prediction_classification(y , sr)
+            # y , sr = convert_audio_to_array(audio_file_path)
+            # emotion, confidence, emotion_probs = prediction_classification(y , sr)
+            emotion, confidence, emotion_probs = predict_emotion(audio_file_path)
             print(f"Emotion classification completed: {emotion} ({confidence})")
             
         except Exception as e:
