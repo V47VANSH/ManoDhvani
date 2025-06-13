@@ -31,10 +31,8 @@ FORMAT = pyaudio.paInt16  # 16-bit audio
 CHANNELS = 1  # Mono
 RATE = 16000  # Whisper model prefers 16000 Hz
 
-def record_fixed_duration(seconds=5):
-    """Records a fixed duration of audio from the mic, processes it, and returns results."""
-    global _model
-
+def start_live_recording():
+    """Start live recording - only call this when you want to run the live recording"""
     # Initialize pyaudio
     p = pyaudio.PyAudio()
 
@@ -45,7 +43,8 @@ def record_fixed_duration(seconds=5):
                     input=True,
                     frames_per_buffer=CHUNK)
 
-    frames = []
+    print("🎤 Listening... Press Ctrl+C to stop.")
+
     try:
         while True:
             frames = []
@@ -92,28 +91,6 @@ def record_fixed_duration(seconds=5):
         stream.stop_stream()
         stream.close()
         p.terminate()
-        # Transcribe
-        model = get_whisper_model()
-        transcripted_text = model.transcribe(temp_file)
-
-        # Emotion analysis
-        audio_bytes = b''.join(frames)
-        emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=None)
-
-        return {
-            "transcript": transcripted_text["text"],
-            "emotion": emotion,
-            "confidence": confidence,
-            "emotion_probs": emotion_probs
-        }
-
-    finally:
-        if temp_file and os.path.exists(temp_file):
-            try:
-                os.unlink(temp_file)
-            except Exception:
-                pass
-
 
 def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = None):
     """Process audio file using live worker functionality"""
