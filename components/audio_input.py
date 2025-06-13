@@ -3,6 +3,7 @@ import streamlit.components.v1 as components
 import os
 import datetime
 import base64
+from Liveworker import record_fixed_duration
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 build_dir = os.path.join(HERE, "st_audiorec", "frontend", "build")
@@ -69,4 +70,3 @@ def audio_input_section():
         return stored_data["filename"], stored_data["audio_bytes"]
 
     return None, None
-

@@ -5,7 +5,7 @@ import numpy as np
 
 ensure_ffmpeg()
 
-model = whisper.load_model("medium")
+model = whisper.load_model("base")
 
 def transcribe_audio(file_path):
     try:
@@ -30,7 +30,7 @@ def transcribe_audio(file_path):
             print("Audio too short for transcription")
             return ""
         
-        result = model.transcribe(file_path, fp16=False, language="en")
+        result = model.transcribe(file_path, fp16=False)
         transcript = result['text'].strip()
         
         print(f"Transcription result: '{transcript}'")

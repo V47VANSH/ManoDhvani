@@ -2,6 +2,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama.llms import OllamaLLM
 import json
 
+
 template = """You are an emergency response classifier. Analyze the following text and provide TWO classifications and a single line summery of case:
 
 1. CATEGORY - Classify into ONE of these categories:
@@ -32,7 +33,6 @@ URGENCY: urgency_level
 Single line summery of case
 
 Classification:"""
-
 
 
 prompt = ChatPromptTemplate.from_template(template)

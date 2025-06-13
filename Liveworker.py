@@ -24,8 +24,10 @@ FORMAT = pyaudio.paInt16  # 16-bit audio
 CHANNELS = 1  # Mono
 RATE = 16000  # Whisper model prefers 16000 Hz
 
-def start_live_recording():
-    """Start live recording - only call this when you want to run the live recording"""
+def record_fixed_duration(seconds=5):
+    """Records a fixed duration of audio from the mic, processes it, and returns results."""
+    global _model
+
     # Initialize pyaudio
     p = pyaudio.PyAudio()
 
@@ -36,52 +38,56 @@ def start_live_recording():
                     input=True,
                     frames_per_buffer=CHUNK)
 
-    print("🎤 Listening... Press Ctrl+C to stop.")
-
+    frames = []
     try:
-        while True:
-            frames = []
-            for _ in range(int(RATE / CHUNK * 2)):  # 2-second chunks
-                data = stream.read(CHUNK)
-                frames.append(data)
-
-            # Save chunk to temporary WAV file with proper handling
-            temp_file = None
-            try:
-                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmpfile:
-                    temp_file = tmpfile.name
-                
-                # Create wave file properly
-                with wave.open(temp_file, 'wb') as wf:
-                    wf.setnchannels(CHANNELS)
-                    wf.setsampwidth(p.get_sample_size(FORMAT))
-                    wf.setframerate(RATE)
-                    wf.writeframes(b''.join(frames))
-
-                # Transcribe audio
-                model = get_whisper_model()
-                transcripted_text = model.transcribe(temp_file)
-                print("📝 Transcript:", transcripted_text["text"])
-                
-                # Convert frames to audio bytes for emotion classification
-                audio_bytes = b''.join(frames)
-                emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=None)
-                print("😊 Emotion:", emotion, f"({confidence:.2f})")
-                
-            finally:
-                # Clean up temp file
-                if temp_file and os.path.exists(temp_file):
-                    try:
-                        os.unlink(temp_file)
-                    except (PermissionError, OSError):
-                        pass
-
-    except KeyboardInterrupt:
-        print("🛑 Stopped.")
-    finally:
+        for _ in range(int(RATE / CHUNK * seconds)):
+            data = stream.read(CHUNK)
+            frames.append(data)
+    except Exception as e:
+        print(f"Recording error: {e}")
         stream.stop_stream()
         stream.close()
         p.terminate()
+        return None
+
+    stream.stop_stream()
+    stream.close()
+    p.terminate()
+
+    # Save to temporary WAV file
+    temp_file = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmpfile:
+            temp_file = tmpfile.name
+
+        with wave.open(temp_file, 'wb') as wf:
+            wf.setnchannels(CHANNELS)
+            wf.setsampwidth(p.get_sample_size(FORMAT))
+            wf.setframerate(RATE)
+            wf.writeframes(b''.join(frames))
+
+        # Transcribe
+        model = get_whisper_model()
+        transcripted_text = model.transcribe(temp_file)
+
+        # Emotion analysis
+        audio_bytes = b''.join(frames)
+        emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=None)
+
+        return {
+            "transcript": transcripted_text["text"],
+            "emotion": emotion,
+            "confidence": confidence,
+            "emotion_probs": emotion_probs
+        }
+
+    finally:
+        if temp_file and os.path.exists(temp_file):
+            try:
+                os.unlink(temp_file)
+            except Exception:
+                pass
+
 
 def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = None):
     """Process audio file using live worker functionality"""
