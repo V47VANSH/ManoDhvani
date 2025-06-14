@@ -5,10 +5,11 @@ from tensorflow.keras.models import load_model
 from sklearn.preprocessing import OneHotEncoder
 
 # ========== Emotion Classes ==========
+
 emotions = ['angry', 'disgust', 'fearful', 'happy', 'neutral', 'sad']
 
 # ========== Load Trained Model ==========
-model = load_model("/kaggle/working/ravdess_cremad_focal_bilstm.h5", compile=False)
+model = load_model("ravdess_cremad_focal_bilstm.h5", compile=False)
 
 # ========== OneHotEncoder for Labels ==========
 encoder = OneHotEncoder(sparse_output=False)
@@ -36,6 +37,7 @@ def extract_features(file_path, max_len=173):
 
 # ========== Predict and Plot ==========
 def predict_emotion(audio_path):
+    print(f"Processing audio file: {audio_path}")
     features = extract_features(audio_path)
     features = np.expand_dims(features, axis=0)
 
@@ -44,16 +46,12 @@ def predict_emotion(audio_path):
 
     print(f"Predicted Emotion: {predicted_emotion}")
 
-    percentages = prediction.flatten() * 100
-    plt.figure(figsize=(8, 4))
-    plt.barh(emotions, percentages, color='cornflowerblue')
-    plt.xlabel('Percentage')
-    plt.title('Predicted Emotion Probabilities')
-    plt.grid(True)
-    plt.tight_layout()
-    plt.show()
+    percentages_values = prediction.flatten()
+    percentages = {emotion: float(percentage) for emotion, percentage in zip(emotions, percentages_values)}
+    
+    return predicted_emotion, 20, percentages
 
 # ========== Example Usage ==========
 # Replace with your actual audio file path
-audio_file_path = "/kaggle/input/anger11/WhatsApp Ptt 2025-06-11 at 8.25.14 PM.wav"
-predict_emotion(audio_file_path)
+# audio_file_path = "/kaggle/input/anger11/WhatsApp Ptt 2025-06-11 at 8.25.14 PM.wav"
+# predict_emotion(audio_file_path)

@@ -8,6 +8,9 @@ from pymongo import MongoClient
 import gridfs
 from dotenv import load_dotenv
 import os
+from bson import ObjectId
+import base64
+import io
 
 load_dotenv(dotenv_path=".env.local")  # explicitly load from your file
 
@@ -37,15 +40,36 @@ collection = db["call_reports"]
 #     # pending - Audio Recording , Status , Attended by , Spectrogram
 
 
-
+curr = os.getcwd()
 import io
 from datetime import datetime
 
+def fetch_from_gridfs(file_id: str, save_dir: str = "fetched_files") -> tuple[str, str]:
+    """Read a GridFS file, save it locally, and return (base64, local_path)."""
+    grid_out = fs.get(file_id)
+    data = grid_out.read()
 
+    # ensure output dir
+    os.makedirs(save_dir, exist_ok=True)
+    # derive extension from content_type or filename
+    ext = (grid_out.content_type or "").split("/")[-1] or grid_out.filename.split(".")[-1]
+    fname = f"{file_id}.{ext}"
+    path = os.path.join(save_dir, fname)
+
+    # write to disk
+    with open(path, "wb") as f:
+        f.write(data)
+
+    return base64.b64encode(data).decode("utf-8"), path
+
+
+    # Save the file to disk
+    
 def save_to_gridfs(binary_data: bytes, filename: str, content_type: str):
     return fs.put(binary_data, filename=filename, content_type=content_type)
 
-def process_Completed_audio_file(audio_file_path: str, call_sid: str = None):
+def process_Completed_audio_file(audio_file_path: str, call_sid: str = None, from_no: str = None):
+    print("started")
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     name = f"{call_sid}-{timestamp}"
 
@@ -59,10 +83,12 @@ def process_Completed_audio_file(audio_file_path: str, call_sid: str = None):
     Details: {result['details']}
 
     waveform_buf, spectrogram_buf = visualise_audio(y, sr)
+    print("started-2")
 
     # Read audio file as binary
     with open(audio_file_path, "rb") as f:
         audio_bytes = f.read()
+    print("started-3")
 
     # Save to GridFS
     audio_file_id = save_to_gridfs(audio_bytes, f"{name}.wav", "audio/wav")
@@ -70,9 +96,11 @@ def process_Completed_audio_file(audio_file_path: str, call_sid: str = None):
     spectrogram_id = save_to_gridfs(spectrogram_buf.read(), f"{name}_spectrogram.png", "image/png")
 
     # Store metadata
+    print("started-4")
     report = {
         "call_sid": call_sid,
         "timestamp": timestamp,
+        "from_no": from_no,
         "name": name,
         "transcript": transcript_text,
         "Major emotion": emotion ,
@@ -90,6 +118,7 @@ def process_Completed_audio_file(audio_file_path: str, call_sid: str = None):
     }
 
     collection.insert_one(report)
+    print(report)
     return report
 
 

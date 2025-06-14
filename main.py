@@ -1,6 +1,6 @@
 from fastapi import FastAPI, Request, WebSocket, HTTPException
 from fastapi import FastAPI, Request, WebSocket, HTTPException, File, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import Response, PlainTextResponse, JSONResponse  # add JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 import asyncio
@@ -12,6 +12,9 @@ from pydantic import BaseModel
 import os
 from twilio.rest import Client
 from twilio.twiml.voice_response import VoiceResponse, Connect, Stream
+from Final_audio_worker import process_Completed_audio_file
+from Final_audio_worker import fetch_from_gridfs
+from Final_audio_worker import collection
 import websockets
 import base64
 import wave
@@ -19,6 +22,8 @@ import io
 import subprocess
 import tempfile
 import shutil
+from bson import ObjectId      # new import for ObjectId checks
+
 
 # Add this import at the top
 try:
@@ -82,6 +87,23 @@ async def voice(request: Request):
 ####################################################################################
 ####################################################################################
 
+# Your secret verify token (same as set in Meta dashboard)
+
+VERIFY_TOKEN = "Manodhvani-Whatsapp-Webhook-Verify-Token"
+@app.get("/whatsapp")
+async def verify_webhook(hub_mode: str = None, hub_verify_token: str = None, hub_challenge: str = None):
+    if hub_mode == "subscribe" and hub_verify_token == VERIFY_TOKEN:
+        return PlainTextResponse(content=hub_challenge, status_code=200)
+    return PlainTextResponse(content="Verification failed", status_code=403)
+
+@app.post("/whatsapp")
+async def receive_event(request: Request):
+    data = await request.json()
+    print("Received WhatsApp webhook event:", data)
+    return {"status": "EVENT_RECEIVED"}
+
+####################################################################################
+####################################################################################
 
 @app.websocket("/ws/live-recording")
 async def live_recording_endpoint(websocket: WebSocket):
@@ -194,40 +216,86 @@ async def live_recording_endpoint(websocket: WebSocket):
 
 @app.post("/upload-audio")
 async def upload_audio(file: UploadFile = File(...)):
-    """Process uploaded audio file using Liveworker"""
+    """Process uploaded audio file using Final_audio_worker"""
     try:
         # Save uploaded file temporarily
         with tempfile.NamedTemporaryFile(delete=False, suffix=f".{file.filename.split('.')[-1]}") as tmp_file:
             shutil.copyfileobj(file.file, tmp_file)
             temp_file_path = tmp_file.name
         
-        # Process with Liveworker
-        result = process_audio_file_with_live_worker(temp_file_path)
-        # normalize timestamp
-        ts = result.get("timestamp")
-        if callable(ts):
-            ts = ts()
-        if isinstance(ts, datetime):
-            ts = ts.isoformat()
-        result["timestamp"] = ts
+        # Process with Final_audio_worker
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        result = process_Completed_audio_file(temp_file_path, call_sid="UploadedAudio"+"-"+ file.filename +"-" + timestamp)
         
         # Clean up temp file
         os.unlink(temp_file_path)
         
         if result:
+            # Helper function to extract ObjectId or return string representation
+            def extract_object_id(obj_data):
+                if isinstance(obj_data, dict) and "$oid" in obj_data:
+                    return obj_data["$oid"]
+                elif obj_data:
+                    return str(obj_data)
+                return "N/A"
+            
+            # Helper function to extract number from MongoDB format
+            def extract_number(num_data):
+                if isinstance(num_data, dict) and "$numberDouble" in num_data:
+                    return float(num_data["$numberDouble"])
+                elif num_data is not None:
+                    return float(num_data)
+                return 0.0
+            
+            # Extract emotion probabilities and handle MongoDB format
+            emotion_probs = {}
+            raw_emotion_probs = result.get("emotion_probs", {})
+            for emotion, prob_data in raw_emotion_probs.items():
+                emotion_probs[emotion] = extract_number(prob_data)
+            raw_audio_b64, audio_path = fetch_from_gridfs(result.get("audio"))
+            raw_waveform_b64, waveform_path = fetch_from_gridfs(result.get("waveform"))
+            raw_spectrogram_b64, spectrogram_path = fetch_from_gridfs(result.get("spectrogram"))
+            
+            # fetch raw base64 strings
+            # audio_b64 = fetch_from_gridfs(result.get("audio"))
+            # waveform_b64 = fetch_from_gridfs(result.get("waveform"))
+            # spectrogram_b64 = fetch_from_gridfs(result.get("spectrogram"))
+
+            # # build proper data URIs
+            # audio_url = f"data:audio/wav;base64,{audio_b64}"
+            # waveform_url = f"data:image/png;base64,{waveform_b64}"
+            # spectrogram_url = f"data:image/png;base64,{spectrogram_b64}"
+
             return {
                 "status": "success",
-                "filename": file.filename,
-                "transcript": result["transcript"],
-                "emotion": result["emotion"],
-                "confidence": result["confidence"],
-                "emotion_probs": result["emotion_probs"],
-                "timestamp": result["timestamp"]
+                "call_sid": result.get("call_sid", "Unknown"),
+                "filename": result.get("name", file.filename),
+                "from_no": result.get("from_no", "N/A"),
+                "transcript": result.get("transcript", ""),
+                "emotion": result.get("Major emotion", result.get("emotion", "Unknown")),
+                "confidence": extract_number(result.get("confidence", 0.0)),
+                "emotion_probs": emotion_probs,
+                "timestamp": result.get("timestamp", timestamp),
+                "category": result.get("category", "uncategorized"),
+                "urgency": result.get("urgency", "unknown"),
+                "processing_status": result.get("status", "completed"),
+                "audioUrl": raw_audio_b64,
+                "audioSavedPath": audio_path,
+                "waveformUrl": raw_waveform_b64,
+                "waveformSavedPath": waveform_path,
+                "spectrogramUrl": raw_spectrogram_b64,
+                "spectrogramSavedPath": spectrogram_path,
+                "attended_by": result.get("attended_by")
             }
         else:
             raise HTTPException(status_code=500, detail="Failed to process audio file")
             
     except Exception as e:
+        # Clean up temp file if it exists
+        if 'temp_file_path' in locals() and os.path.exists(temp_file_path):
+            os.unlink(temp_file_path)
+        
+        logger.error(f"Error processing uploaded audio file: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Error processing file: {str(e)}")
 
 
@@ -611,6 +679,87 @@ async def get_live_call_details(call_sid: str):
         raise HTTPException(status_code=404, detail="Call not found")
     
     return {"call": {**live_calls[call_sid], "call_sid": call_sid}}
+
+# New endpoints for fetching call-report history
+@app.get("/api/call-reports")
+async def get_call_history():
+    """Get all call reports, sorted ascending by timestamp."""
+    docs = list(collection.find().sort("timestamp", 1))
+    return {"reports": [serialize_summary(d) for d in docs]}
+
+@app.get("/api/call-reports/urgent")
+async def get_urgent_reports():
+    """Get all call reports where urgency == 'urgent'."""
+    docs = list(collection.find({"urgency": "urgent"}).sort("timestamp", 1))
+    return {"reports": [serialize_summary(d) for d in docs]}
+
+@app.get("/api/call-reports/pending")
+async def get_pending_reports():
+    """Get all call reports where status == 'pending'."""
+    docs = list(collection.find({"status": "pending"}).sort("timestamp", 1))
+    return {"reports": [serialize_summary(d) for d in docs]}
+
+@app.get("/api/call-reports/sorted")
+async def get_sorted_reports():
+    """
+    Get all call reports in this order:
+      1) status == 'pending'
+      2) urgency == 'urgent'
+      3) all others
+    Within each bucket, sort by timestamp descending.
+    """
+    docs = list(collection.find())
+    # custom sort key: pending=0, urgent=1, others=2; then newest timestamp first
+    def sort_key(d):
+        grp = 0 if d.get("status") == "pending" else (1 if d.get("urgency") == "urgent" else 2)
+        ts = d.get("timestamp")
+        # parse ISO string if necessary
+        if isinstance(ts, str):
+            try:
+                ts = datetime.fromisoformat(ts)
+            except:
+                ts = datetime.min
+        return (grp, -ts.timestamp())
+    docs.sort(key=sort_key)
+    return {"reports": [serialize_summary(d) for d in docs]}
+
+# new endpoint to fetch the full report document
+@app.get("/api/call-reports/{call_sid}/full")
+async def get_full_report(call_sid: str):
+    doc = collection.find_one({"call_sid": call_sid})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Report not found")
+    # serialize_full has already stripped _id and converted ObjectId/datetime
+    data = serialize_full(doc)
+    return JSONResponse(content=data)
+
+# serialization helpers
+def sanitize(obj):
+    """Recursively convert ObjectId and datetime to serializable types."""
+    if isinstance(obj, ObjectId):
+        return str(obj)
+    if isinstance(obj, datetime):
+        return obj.isoformat()
+    if isinstance(obj, dict):
+        return {k: sanitize(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [sanitize(v) for v in obj]
+    return obj
+
+def serialize_full(doc):
+    d = doc.copy()
+    d.pop("_id", None)
+    return sanitize(d)
+
+def serialize_summary(doc):
+     return {
+         "call_sid": doc.get("call_sid"),
+         "name": doc.get("name"),
+         "urgency": doc.get("urgency"),
+         "category": doc.get("category"),
+         "status": doc.get("status"),
+         "timestamp": doc.get("timestamp"),
+     }
 
 # Health check endpoint
 @app.get("/health")
