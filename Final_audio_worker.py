@@ -55,8 +55,8 @@ def process_Completed_audio_file(audio_file_path: str, call_sid: str = None):
     result = classify_emergency(transcript_text)
     Category: {result['category']}
     Urgency: {result['urgency']}
-    # Summery: {result['summery']}
-    # Details: {result['details']}
+    Summery: {result['summery']}
+    Details: {result['details']}
 
     waveform_buf, spectrogram_buf = visualise_audio(y, sr)
 
@@ -80,7 +80,8 @@ def process_Completed_audio_file(audio_file_path: str, call_sid: str = None):
         "confidence": confidence,
         "category": result['category'],
         "urgency": result['urgency'],
-        # "summery": result['summery'],
+        "summery": result['summery'],
+        "details": result['details'],
         "status": "pending",  # default
         "audio": audio_file_id,
         "waveform": waveform_id,
