@@ -122,106 +122,29 @@ BACKGROUND_SEVERITY = {
     "Bang": "Low"
 }
 
-EMERGENCY_CONTEXT = """You are an advanced emergency call analysis AI specializing in multi-modal emergency assessment. Analyze the provided emergency call data using multiple information streams:
+EMERGENCY_CONTEXT = """You are an emergency call analyzer AI that processes multi-speaker conversations, emotional states, and background sounds.
 
-AVAILABLE DATA STREAMS:
-1. Speaker Diarization: Identifies different speakers and their turn-taking patterns
-2. Speech Transcription: What each speaker said
-3. Emotional Analysis: Emotional states of speakers with confidence scores
-4. Background Sound Detection: Emergency-relevant sounds in the environment
-5. Temporal Progression: How the situation evolves over time
+Based on:
+1. Speaker transcripts and their emotional states
+2. Background emergency sounds
+3. Call urgency indicators
 
-ANALYSIS CRITERIA:
-
-1. SPEAKER DYNAMICS:
-- Number of speakers involved
-- Speech patterns (overlapping, interruptions)
-- Speaker roles (caller, victim, witness)
-- Communication clarity and coherence
-
-2. EMOTIONAL INDICATORS:
-- Dominant emotions per speaker
-- Emotional intensity and variations
-- Group emotional dynamics
-- Stress level indicators
-
-3. BACKGROUND CONTEXT:
-- Emergency-related sounds
-- Environmental hazards
-- Situational indicators
-- Ambient noise significance
-
-4. URGENCY FACTORS:
-Critical (Immediate Response Required):
-- Life-threatening situations
-- Detected gunshots/explosions
-- Multiple speakers in distress
-- Severe emotional distress + dangerous background sounds
-
-High (Rapid Response Needed):
-- Potential for escalation
-- Emergency vehicle sounds
-- Screaming/glass breaking
-- Intense fear/panic emotions
-
-Medium (Timely Response Required):
-- Stable but serious situation
-- Moderate emotional distress
-- Concerning background events
-- Clear risk factors present
-
-Low (Standard Response):
-- Non-immediate threat
-- Calm emotional states
-- Minor concerns
-- Stable situation
-
-Non-emergency:
-- Information requests
-- Past events
-- No risk indicators
-- Neutral emotional states
-
-OUTPUT FORMAT:
+Provide a strict JSON response with these fields:
 {
-    "category": "Primary emergency type",
-    "subcategory": "Specific incident classification",
-    "urgency": "Critical/High/Medium/Low/Non-emergency",
-    "risk_assessment": {
-        "threat_level": "Severity assessment",
-        "immediate_dangers": ["List of immediate threats"],
-        "potential_risks": ["List of potential escalation factors"]
-    },
-    "speaker_analysis": {
-        "num_speakers": "Number of distinct speakers",
-        "primary_caller": {
-            "emotional_state": "Dominant emotion",
-            "stress_level": "High/Medium/Low",
-            "credibility": "Assessment of information reliability"
-        },
-        "other_speakers": [
-            {
-                "role": "Identified role",
-                "emotional_state": "Dominant emotion",
-                "stress_level": "High/Medium/Low"
-            }
-        ]
-    },
-    "background_context": {
-        "emergency_sounds": ["Detected emergency sounds"],
-        "environmental_factors": ["Relevant background conditions"],
-        "severity_indicators": ["Critical background events"]
-    },
-    "summary": "Concise situation overview",
-    "recommended_response": {
-        "primary_services": ["Required emergency services"],
-        "additional_support": ["Secondary response needs"],
-        "special_instructions": ["Critical response notes"]
-    }
+    "category": "<REQUIRED: fire|medical|accident|crime|domestic_violence|other>",
+    "urgency": "<REQUIRED: Critical|High|Medium|Low|Non-emergency>",
+    "summary": "<REQUIRED: Brief situation overview in 1-2 sentences>",
+    "details": "<REQUIRED: Key points including location, people involved, and critical background events>"
 }
 
-MAINTAIN STRICT OBJECTIVITY AND PRIORITIZE LIFE-SAVING INFORMATION.
-"""
+Urgency Levels:
+- Critical: Immediate life threat, weapons, severe injuries
+- High: Potential danger, serious injuries, escalating situation
+- Medium: Stable but serious, minor injuries, property damage
+- Low: No immediate danger, minor issues
+- Non-emergency: Information requests, past events
+
+Keep responses focused, factual, and prioritize life-saving details."""
 
 def analyze_background_events(events: List[str]) -> Dict[str, Any]:
     """Analyzes detected background events for severity"""
@@ -295,78 +218,127 @@ def construct_analysis_prompt(audio_data: List[Dict], events: List[str]) -> str:
 
 def classify_emergency(audio_data: List[Dict], events: List[str] = None) -> Dict[str, Any]:
     """
-    Classifies emergency based on all available data streams
+    Classifies emergency based on audio data and background events
     
     Args:
-        audio_data: List of dicts containing speaker segments with transcripts and emotions
-        events: List of detected background emergency events
+        audio_data: List of dicts with speaker transcripts and emotions
+        events: List of detected background emergency sounds
     
     Returns:
-        dict: Comprehensive emergency analysis
+        dict: Contains category, urgency, summary, and details
     """
-    
     try:
         prompt = construct_analysis_prompt(audio_data, events or [])
         
         response = ollama.generate(
-            model='mistral',
+            model='gemma3:4b',
             prompt=EMERGENCY_CONTEXT + "\n" + prompt,
             format='json'
         )
         
         result = json.loads(response.text)
         
-        # Validate and ensure minimum required fields
-        required_fields = ['category', 'urgency', 'summary', 'risk_assessment']
+        # Validate required fields
+        required_fields = ['category', 'urgency', 'summary', 'details']
         for field in required_fields:
             if field not in result:
                 raise ValueError(f"Missing required field: {field}")
         
-        if result['urgency'] not in EMERGENCY_PRIORITIES:
+        # Validate urgency level
+        valid_urgencies = ['Critical', 'High', 'Medium', 'Low', 'Non-emergency']
+        if result['urgency'] not in valid_urgencies:
             raise ValueError(f"Invalid urgency level: {result['urgency']}")
         
         return result
         
     except Exception as e:
         return {
-            "category": "Analysis Error",
+            "category": "unknown",
             "urgency": "Medium",
-            "summary": f"Error in emergency analysis: {str(e)}",
-            "risk_assessment": {
-                "threat_level": "Unknown",
-                "immediate_dangers": ["Analysis system failure"],
-                "potential_risks": ["Incomplete emergency assessment"]
-            }
+            "summary": f"Error analyzing emergency: {str(e)}",
+            "details": "Analysis system failure - manual review required"
         }
 
-def test_classify_emergency():
-    """Test function with sample emergency scenario"""
+# Add comprehensive test cases
+def run_tests():
+    """Run test cases for emergency classification"""
     
-    test_audio_data = [
+    test_cases = [
         {
-            "SPEAKER_00": [
-                "Help! There's been a shooting at Main Street Mall!", 
-                [{"Fear": 0.9}, {"Distress": 0.85}]
-            ]
+            "name": "Medical Emergency - Critical",
+            "audio_data": [
+                {
+                    "SPEAKER_00": [
+                        "Help! My father is having a heart attack! He's not breathing!", 
+                        [{"Fear": 0.9}, {"Distress": 0.95}]
+                    ]
+                }
+            ],
+            "events": ["Crying, sobbing detected at 0:02"],
+            "expected_category": "medical",
+            "expected_urgency": "Critical"
         },
         {
-            "SPEAKER_01": [
-                "I heard multiple shots, people are running everywhere!", 
-                [{"Fear": 0.95}, {"Distress": 0.9}]
-            ]
+            "name": "Domestic Violence - High",
+            "audio_data": [
+                {
+                    "SPEAKER_00": [
+                        "Please help, my husband is threatening me with a knife!", 
+                        [{"Fear": 0.85}, {"Distress": 0.9}]
+                    ]
+                }
+            ],
+            "events": ["Glass shatter detected at 0:03", "Screaming detected at 0:05"],
+            "expected_category": "domestic_violence",
+            "expected_urgency": "High"
+        },
+        {
+            "name": "Minor Accident - Medium",
+            "audio_data": [
+                {
+                    "SPEAKER_00": [
+                        "There's been a small car accident. No one is hurt but we need police.", 
+                        [{"Neutral": 0.7}, {"Concern": 0.3}]
+                    ]
+                }
+            ],
+            "events": [],
+            "expected_category": "accident",
+            "expected_urgency": "Medium"
+        },
+        {
+            "name": "Non-emergency Report",
+            "audio_data": [
+                {
+                    "SPEAKER_00": [
+                        "I want to report a stolen bicycle from yesterday.", 
+                        [{"Neutral": 0.8}, {"Sad": 0.2}]
+                    ]
+                }
+            ],
+            "events": [],
+            "expected_category": "other",
+            "expected_urgency": "Low"
         }
     ]
+
+    print("\nRunning Emergency Classification Tests\n" + "="*40)
     
-    test_events = [
-        "Gunshot, gunfire detected at 0:05",
-        "Screaming detected at 0:06",
-        "Glass shatter detected at 0:08"
-    ]
-    
-    result = classify_emergency(test_audio_data, test_events)
-    print("\nEmergency Classification Results:")
-    print(json.dumps(result, indent=2))
-    return result
+    for test in test_cases:
+        print(f"\nTest: {test['name']}")
+        result = classify_emergency(test['audio_data'], test['events'])
+        
+        # Check category and urgency
+        category_match = result['category'].lower() == test['expected_category']
+        urgency_match = result['urgency'] == test['expected_urgency']
+        
+        print(f"Category Match: {'✓' if category_match else '✗'}")
+        print(f"Urgency Match: {'✓' if urgency_match else '✗'}")
+        print(f"Summary: {result['summary']}")
+        print(f"Details: {result['details'][:100]}...")
+
+if __name__ == "__main__":
+    run_tests()
 
 # ────────────────────────────────────────────────────────────────────────────
 # TODO: integrate with your real pipelines
