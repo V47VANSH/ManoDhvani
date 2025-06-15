@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react';
 import EmergencyCallReport from '@/components/Emergency_report';
+import NewReport from '@/components/NewReport';
 
 export default function Test() {
  
@@ -199,10 +200,22 @@ export default function Test() {
                 category={uploadResults.category || 'emergency'}
                 urgency={uploadResults.urgency || 'unknown'}
                 status={uploadResults.processing_status || 'pending'}
-                audioUrl={uploadResults.audio || ''}
-                waveformUrl={uploadResults.waveform || ''}
-                spectrogramUrl={uploadResults.spectrogram || ''}
+                audioUrl={uploadResults.audioUrl || uploadResults.audio || ''}
+                waveformUrl={uploadResults.waveformUrl || uploadResults.waveform || ''}
+                spectrogramUrl={uploadResults.spectrogramUrl || uploadResults.spectrogram || ''}
                 attendedBy={uploadResults.attended_by}
+              />
+            </div>
+          )}
+
+          {uploadResults?.segments && uploadResults.segments.length > 0 && (
+            <div className="mt-6">
+              <NewReport
+                call_sid={uploadResults.call_sid}
+                timestamp={uploadResults.timestamp}
+                from_no={uploadResults.from_no}
+                segments={uploadResults.segments}
+                events={uploadResults.events}
               />
             </div>
           )}

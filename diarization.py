@@ -7,6 +7,9 @@ if not hasattr(np, 'NAN'):
 from dotenv import load_dotenv
 from pyannote.audio import Pipeline
 import os, sys, json, torch
+import librosa
+import soundfile as sf
+import tempfile
 
 load_dotenv()  # Load environment variables from .env file
 
@@ -41,8 +44,34 @@ def run_diarization(audio_path: str, min_duration: float = 0.2, save_to_file: bo
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     pipeline.to(device)
 
+    # Preprocess audio to fix tensor size issues
+    try:
+        # Load audio with librosa and resample to 16kHz (expected by pyannote)
+        audio, sr = librosa.load(audio_path, sr=16000, mono=True)
+        
+        # Ensure minimum length (avoid very short audio causing issues)
+        min_samples = 16000  # 1 second at 16kHz
+        if len(audio) < min_samples:
+            audio = np.pad(audio, (0, min_samples - len(audio)), mode='constant')
+        
+        # Save preprocessed audio to temporary file
+        with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as tmp_file:
+            sf.write(tmp_file.name, audio, 16000)
+            processed_audio_path = tmp_file.name
+            
+    except Exception as e:
+        raise RuntimeError(f"Error preprocessing audio: {e}")
+
     print(f"Processing {audio_path} on {device} …")
-    diar = pipeline(audio_path)
+    
+    try:
+        diar = pipeline(processed_audio_path)
+    except Exception as e:
+        raise RuntimeError(f"Error during diarization: {e}")
+    finally:
+        # Clean up temporary file
+        if 'processed_audio_path' in locals():
+            os.unlink(processed_audio_path)
 
     segments = []
     for t, _, spk in diar.itertracks(yield_label=True):

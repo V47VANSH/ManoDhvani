@@ -34,4 +34,6 @@ dependencies = [
     "pywhatkit>=5.4",
     "pymongo>=4.13.1",
     "dotenv>=0.9.9",
+    "pyannote-audio>=3.3.2",
+    "tensorflow-hub>=0.16.1",
 ]
