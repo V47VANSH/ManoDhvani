@@ -48,8 +48,10 @@ def predict_emotion(audio_path):
 
     percentages_values = prediction.flatten()
     percentages = {emotion: float(percentage) for emotion, percentage in zip(emotions, percentages_values)}
+    # confidence as percentage of the top predicted emotion
+    confidence = float(max(percentages_values))
     
-    return predicted_emotion, 20, percentages
+    return predicted_emotion, confidence, percentages
 
 # ========== Example Usage ==========
 # Replace with your actual audio file path

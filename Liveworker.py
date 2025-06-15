@@ -107,12 +107,12 @@ def start_live_recording():
             "emotion_probs": emotion_probs
         }
 
-    finally:
-        if temp_file and os.path.exists(temp_file):
-            try:
-                os.unlink(temp_file)
-            except Exception:
-                pass
+    # finally:
+    #     if temp_file and os.path.exists(temp_file):
+    #         try:
+    #             os.unlink(temp_file)
+    #         except Exception:
+    #             pass
 
 
 def process_audio_file_with_live_worker(audio_file_path: str, call_sid: str = None):

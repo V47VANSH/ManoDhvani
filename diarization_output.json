@@ -1,7 +1,7 @@
 [
   {
     "speaker": "SPEAKER_00",
-    "start": 1.92,
+    "start": 1.9,
     "end": 3.22
   },
   {
@@ -12,21 +12,31 @@
   {
     "speaker": "SPEAKER_01",
     "start": 5.95,
-    "end": 8.3
+    "end": 8.25
+  },
+  {
+    "speaker": "SPEAKER_00",
+    "start": 8.25,
+    "end": 8.72
   },
   {
     "speaker": "SPEAKER_01",
     "start": 8.72,
-    "end": 9.7
+    "end": 9.75
   },
   {
     "speaker": "SPEAKER_00",
-    "start": 9.43,
+    "start": 9.41,
     "end": 10.9
   },
   {
-    "speaker": "SPEAKER_03",
+    "speaker": "SPEAKER_02",
     "start": 11.49,
     "end": 13.97
+  },
+  {
+    "speaker": "SPEAKER_01",
+    "start": 13.36,
+    "end": 13.62
   }
 ]

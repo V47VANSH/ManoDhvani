@@ -13,6 +13,7 @@ import os
 from twilio.rest import Client
 from twilio.twiml.voice_response import VoiceResponse, Connect, Stream
 from Final_audio_worker import process_Completed_audio_file
+from Final_audio_worker import new_worker
 from Final_audio_worker import fetch_from_gridfs
 from Final_audio_worker import collection
 import websockets
@@ -225,7 +226,8 @@ async def upload_audio(file: UploadFile = File(...)):
         
         # Process with Final_audio_worker
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        result = process_Completed_audio_file(temp_file_path, call_sid="UploadedAudio"+"-"+ file.filename +"-" + timestamp)
+        # result = process_Completed_audio_file(temp_file_path, call_sid="UploadedAudio"+"-"+ file.filename +"-" + timestamp)
+        result = new_worker(temp_file_path, call_sid="UploadedAudio"+"-"+ file.filename +"-" + timestamp)
         
         # Clean up temp file
         os.unlink(temp_file_path)
@@ -256,15 +258,27 @@ async def upload_audio(file: UploadFile = File(...)):
             raw_waveform_b64, waveform_path = fetch_from_gridfs(result.get("waveform"))
             raw_spectrogram_b64, spectrogram_path = fetch_from_gridfs(result.get("spectrogram"))
             
-            # fetch raw base64 strings
-            # audio_b64 = fetch_from_gridfs(result.get("audio"))
-            # waveform_b64 = fetch_from_gridfs(result.get("waveform"))
-            # spectrogram_b64 = fetch_from_gridfs(result.get("spectrogram"))
-
-            # # build proper data URIs
-            # audio_url = f"data:audio/wav;base64,{audio_b64}"
-            # waveform_url = f"data:image/png;base64,{waveform_b64}"
-            # spectrogram_url = f"data:image/png;base64,{spectrogram_b64}"
+            # prepare segments if available
+            raw_audio_data = result.get("audio_data", [])
+            segments = []
+            for chunk in raw_audio_data:
+                for speaker, data in chunk.items():
+                    transcript_segment, confidences = data
+                    # flatten confidences into [{ emotion, confidence }]
+                    conf_list = []
+                    for conf_obj in confidences or []:
+                        for emo, val in conf_obj.items():
+                            conf_list.append({
+                                "emotion": emo,
+                                "confidence": extract_number(val)
+                            })
+                    segments.append({
+                        "speaker": speaker,
+                        "transcript": transcript_segment,
+                        "confidences": conf_list
+                    })
+            # fetch events if present
+            events = result.get("events", [])
 
             return {
                 "status": "success",
@@ -285,7 +299,10 @@ async def upload_audio(file: UploadFile = File(...)):
                 "waveformSavedPath": waveform_path,
                 "spectrogramUrl": raw_spectrogram_b64,
                 "spectrogramSavedPath": spectrogram_path,
-                "attended_by": result.get("attended_by")
+                "attended_by": result.get("attended_by"),
+                # new fields:
+                "segments": segments,
+                "events": events
             }
         else:
             raise HTTPException(status_code=500, detail="Failed to process audio file")
