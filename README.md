@@ -1,195 +1,327 @@
-# 🚨 Emergency Call Analyzer
+# 🚨 Emergency Call Analyzer (ManoDhvani)
 
-**A real-time voice analysis dashboard for emergency response systems**
+[![Python](https://img.shields.io/badge/Python-3.12-blue.svg)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.104-green.svg)](https://fastapi.tiangolo.com)
+[![Next.js](https://img.shields.io/badge/Next.js-14-black.svg)](https://nextjs.org)
+[![MongoDB](https://img.shields.io/badge/MongoDB-7.0-green.svg)](https://mongodb.com)
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-This tool captures and analyzes audio from distress/emergency calls, classifies the speaker's **emotional state**, detects **urgency categories**, transcribes **speech to text**, and identifies potential emergency types — all within a unified and intuitive interface.
+**AI-powered pipeline that transforms emergency call recordings/live calls into comprehensive incident reports with speaker identification, emotion analysis, background audio detection, and automated urgency type and level categorization.**
 
----
+Built with **FastAPI** (Python) backend, **Next.js 14** frontend, and **MongoDB** for data persistence.
 
-## 🔍 Features
+## 📋 Table of Contents
 
-- 🎙️ **Audio Input**  
-  Record voice via microphone or upload `.wav` audio files.
+- [Features](#-features)
+- [Architecture](#-architecture)
+- [Tech Stack](#-tech-stack)
+- [Quick Start](#-quick-start)
+- [API Documentation](#-api-documentation)
+- [Model Details](#-model-details)
+- [Screenshots](#-screenshots)
+- [Contributing](#-contributing)
 
-- 📊 **Audio Visualization**  
-  Real-time waveform and frequency plots — like those seen in control rooms.
+## ✨ Features
 
-- 🤖 **Emotion Detection**  
-  Deep learning-based emotion classifier trained on extracted audio features.
+| Feature | Description | Technology |
+|---------|-------------|------------|
+| **🎙️ Speaker Diarization** | Separates multiple speakers with timestamps | PyAnnote 3.1 |
+| **😊 Emotion Detection** | Real-time emotion analysis per speaker chunk | Custom CNN + BiLSTM (RAVDESS) |
+| **🔊 Background Event Detection** | Identifies sirens, gunshots, alarms, crying | YAMNet (TensorFlow Hub) |
+| **🗣️ Speech-to-Text** | Multi-language transcription | Google Cloud Speech API |
+| **🏷️ Incident Classification** | Automated categorization and urgency scoring | Gemma-3 4B (Ollama) |
+| **📄 PDF Report Generation** | One-click comprehensive incident reports | WeasyPrint |
+| **💾 Data Persistence** | Secure storage of calls and analysis | MongoDB |
+| **🌐 Modern Web Interface** | Responsive upload and results dashboard | Next.js 14 + Tailwind CSS |
 
-- 🔈 **Speech Transcription**  
-  Converts speech to text using automatic speech recognition (ASR).
+## 🏗 Architecture
 
-- 🚨 **Emergency Categorization**  
-  Classifies the call into:  
-  `Medical`, `Crime`, `Fire`, `Domestic Abuse`, `Accident`, or `Mental Health`  
-  based on keywords found in the transcript.
-
-- 📈 **Visual Dashboard**  
-  Bar chart visualizations of emotion probabilities with urgency summary.
-
-- 📝 **Logging System**  
-  Keeps a structured log of all test/demo calls for quick reference and audits.
-
----
-
-## 🧠 Model Overview
-
-This project employs a hybrid deep learning architecture that combines **CNNs** for spatial feature extraction with **LSTM layers** for temporal modeling. It is purpose-built for emotion recognition from variable-length audio signals, especially under real-time, noisy, or low-resource conditions.
-
-### 🔍 Key Features
-- **Multi-channel feature fusion** across acoustic, spectral, and statistical domains
-- **Temporal state modeling** using bidirectional LSTM layers
-- Optimized for **emotion detection in emergency call scenarios**
-
----
-
-## 🏗 Model Architecture Summary
-
-> **Input:** `(T, F, 5)` feature tensor  
-> `T` = time steps, `F` = feature dimension, `5` = number of feature channels
-
-**Pipeline:**
-
-### 🔧 Core Components
-
-| Component         | Configuration                            |
-|------------------|------------------------------------------|
-| **Input Shape**   | (Time, Frequency, Channels)              |
-| **CNN Layers**    | 2–4 Conv2D layers (3×3 kernel)           |
-| **Pooling**       | MaxPooling2D (2×2)                       |
-| **Normalization** | BatchNorm after each Conv layer         |
-| **LSTM Layers**   | 1–2 BiLSTM (128–256 units)               |
-| **Dense Layers**  | 1–2 layers with ReLU + Dropout           |
-| **Output Layer**  | Softmax over emotion categories          |
-| **Optimizer**     | Adam or RMSprop                          |
-| **Loss Function** | Categorical Cross-Entropy                |
-
----
-
-## 📊 Multi-Channel Audio Feature Stack
-
-The model operates on stacked multi-view audio features, enriching emotional context through complementary representations.
-
-| Channel | Feature Type       | Description                                      |
-|---------|--------------------|--------------------------------------------------|
-| 1       | **MFCCs**          | Captures the spectral envelope of audio         |
-| 2       | **Chroma STFT**    | Harmonic energy mapped to pitch classes         |
-| 3       | **Spectral Contrast** | Tonal peak–valley contrast across sub-bands |
-| 4       | **LLDs (OpenSMILE)** | Energy, pitch, jitter, shimmer, etc.         |
-| 5       | **Mel-Spectrogram**  | Time-frequency map with log-scaled energy    |
-
-> These are preprocessed and stacked into a `(T, F, 5)` tensor per audio sample.
-
----
-
-## 🎯 Emotion Recognition Targets
-
-The model is trained to recognize the following emotional states:
-
-- 😐 Neutral  
-- 😠 Angry  
-- 😨 Fear  
-- 😫 Distress  
-- 🙂 Happy  
-- 😢 Sad
-
-### Output:
-- Predicted **emotion label**
-- **Confidence score**
-- Full **emotion probability distribution** (for visualization)
-
----
-
-## 📦 Installation & Running Locally
-
-### 1️⃣ Clone the repository
-
-```bash
-git clone https://github.com/yourusername/emergency-call-analyzer.git
-cd emergency-call-analyzer
+```mermaid
+flowchart TB
+    subgraph "Frontend Layer"
+        UI[Next.js 14 Interface]
+        Upload[File Upload Component]
+        Results[Results Dashboard]
+        PDF[PDF Viewer]
+    end
+    
+    subgraph "API Layer"
+        FastAPI[FastAPI Backend]
+        UploadEP[Upload Endpoint]
+        ResultEP[Result Endpoint]
+        PDFEP[PDF Endpoint]
+    end
+    
+    subgraph "AI Processing Pipeline"
+        Diarization[PyAnnote 3.1<br/>Speaker Separation]
+        Emotion[Custom CNN+BiLSTM<br/>Emotion Analysis]
+        Events[YAMNet<br/>Audio Event Detection]
+        STT[Google Cloud STT<br/>Speech Recognition]
+        LLM[Gemma-3 4B<br/>Incident Classification]
+    end
+    
+    subgraph "Storage Layer"
+        MongoDB[(MongoDB<br/>Call Records)]
+        FileSystem[File System<br/>Audio & PDFs]
+    end
+    
+    UI --> Upload_EP
+    Upload_EP --> Diarization
+    Upload_EP --> Emotion
+    Upload_EP --> Events
+    Upload_EP --> STT
+    
+    Diarization --> LLM
+    Emotion --> LLM
+    Events --> LLM
+    STT --> LLM
+    
+    LLM --> MongoDB
+    LLM --> FileSystem
+    
+    Results --> Result_EP
+    PDF --> PDF_EP
+    
+    Result_EP --> MongoDB
+    PDF_EP --> FileSystem
 ```
 
-### 2️⃣ Install the dependencies
+## 🛠 Tech Stack
+
+### Backend
+- **Framework**: FastAPI 0.104+
+- **Language**: Python 3.12, JavaScript, TypeScript
+- **AI/ML**: PyAnnote, TensorFlow, Custom Keras Models
+- **LLM**: Ollama (Gemma-3 4B)
+- **ASR**: Google Cloud Speech Recognition
+- **PDF**: WeasyPrint
+- **Database**: MongoDB
+
+### Frontend
+- **Framework**: Next.js 14
+- **Language**: TypeScript
+- **Styling**: Tailwind CSS
+- **Components**: shadcn/ui
+- **State Management**: React Hooks
+
+### Infrastructure
+- **Package Management**: npm
+- **Development**: Hot reload, TypeScript
+
+## 🚀 Quick Start
+
+### Prerequisites
+
+- Python 3.12+
+- Node.js 18+
+- MongoDB (local or Atlas)
+- Ollama installed
+- Google Cloud Speech API credentials
+
+### 1. Clone Repository
 
 ```bash
+git clone https://github.com/V47VANSH/ManoDhvani.git
+cd ManoDhvani
+```
+
+### 2. Backend Setup
+
+```bash
+
+# Create virtual environment
+python -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+
+# Install dependencies
 pip install -r requirements.txt
+
+# Environment variables
+cp .env.example .env
+# Edit .env with your configurations:
+# HF_TOKEN=your_huggingface_token
+# GOOGLE_APPLICATION_CREDENTIALS=path/to/credentials.json
+# MONGODB_URI=mongodb://localhost:27017/manodhvani
+# OLLAMA_BASE_URL=http://localhost:11434
 ```
 
-3️⃣ Run the Streamlit app
+### 3. Start Ollama with Gemma
+
 ```bash
-python -m streamlit run app.py
+# Install and start Ollama (if not already installed)
+curl -fsSL https://ollama.ai/install.sh | sh
+
+# Pull Gemma-3 4B model
+ollama pull gemma3:4b
+
+# Start Ollama server
+ollama serve
 ```
 
-🪟 On Windows and facing FFmpeg issues?
-Run the following to use the bundled version automatically:
+### 4. Start Backend Server
 
 ```bash
-python setup_ffmpeg.py
+uvicorn main:app --reload --port 8000
 ```
 
+Backend will be available at `http://localhost:8000`
 
-## 🖼️ Project Screenshots
+### 5. Frontend Setup
 
-### 🎛️ Home - Audio Input  
-![Main Dashboard](assets/audio_upload.png)
+```bash
+cd ../frontend-next
 
-### 📈 Emotion - Detection  
-![Emotion - Fear](assets/fear.png)
-![Emotion - Neutral](assets/neutral.png)
-![Emotion - Angrys](assets/angry.png)
+# Install dependencies
+npm i
 
-### 📋 Transcription and Categorization  
-![Transcription and Categorization](assets/transcript&emergency_insights.png)
+# Start development server
+npm run dev
+```
 
-### 📋 Waveform Visualisation  
-![Waveform Visualisation](assets/waveform.png)
+Frontend will be available at `http://localhost:3000`
 
-### 📋 Spectogram Visualisation
-![Spectogram Visualisation](assets/spectogram.png)
+### 6. Upload/Live record Your First Emergency Call
 
-### 📋 Call Logs For Record
-![Call Logs For Record](assets/logs.png)
+1. Navigate to `http://localhost:3000`
+2. Upload a `.wav` audio file or start live recording, when finished press upload/analyze, stop recording (if live)
+3. Wait for processing (1-3 minutes depending on file size)
+4. View results and download PDF report
 
 
-## 🎯 Use Case
+## 📚 API Documentation
 
-This project is tailored for:
+### Endpoints
 
-- Emergency service control rooms (e.g., 112/911 centers)
-- Mental health helplines
-- Voice surveillance in smart city frameworks
-- Field testing and research in crisis communication
+| Method | Endpoint | Description | Request | Response |
+|--------|----------|-------------|---------|----------|
+| `POST` | `/upload` | Upload audio file for analysis | `multipart/form-data` | `{"call_id": "uuid"}` |
+| `GET` | `/result/{call_id}` | Get analysis results | - | Complete analysis JSON |
+| `GET` | `/report/pdf/{call_id}` | Download PDF report | - | PDF file stream |
+| `GET` | `/health` | Health check | - | `{"status": "healthy"}` |
 
-By identifying emotional distress and matching context to predefined urgency categories, responders are better equipped to prioritize calls effectively.
+### Sample Response (`/result/{call_id}`)
 
----
+```json
+{
+  "call_id": "550e8400-e29b-41d4-a716-446655440000",
+  "timestamp": "2024-01-15T10:30:00Z",
+  "diarization": {
+    "speakers": ["SPEAKER_00", "SPEAKER_01"],
+    "segments": [
+      {
+        "speaker": "SPEAKER_00",
+        "start": 0.0,
+        "end": 3.5,
+        "text": "Hello, this is emergency services"
+      }
+    ]
+  },
+  "emotions": {
+    "SPEAKER_00": [
+      {
+        "start": 0.0,
+        "end": 3.5,
+        "emotion": "Neutral",
+        "confidence": 0.85
+      }
+    ]
+  },
+  "audio_events": [
+    {
+      "event": "siren",
+      "confidence": 0.92,
+      "timestamp": 15.3
+    }
+  ],
+  "incident_classification": {
+    "category": "Medical Emergency",
+    "urgency": "HIGH",
+    "summary": "Cardiac arrest reported with ambulance dispatched",
+    "details": "Caller reports unresponsive person, CPR in progress, at the location : xyz"
+  }
+}
+```
 
-## 🚀 Features
+## 🧠 Model Details
 
-- 🎤 Audio Upload & Recording  
-- 🧠 Real-time Emotion Detection  
-- 🗣️ Automatic Speech Transcription  
-- 🏷️ Keyword-based Urgency Categorization  
-- 📊 Visualized Emotion Probabilities  
-- 📁 Simple UI built using [Streamlit](https://streamlit.io)
+### Emotion Detection Model
 
----
+- **Architecture**: CNN + BiLSTM
+- **Input**: MFCC features (130 x 120)
+- **Output Classes**: Angry, Disgust, Fear, Happy, Neutral, Sad, Surprise, Calm
+- **Performance**: 85% macro-F1 on RAVDESS dataset
+- **File**: `models/ravdess_final_model.h5`
 
-## ⚙️ Tech Stack
+### Background Event Detection
 
-- **Voice Feature Extraction**: `librosa`, `pydub`  
-- **Transcription**: OpenAI Whisper / `SpeechRecognition`  
-- **Emotion Model**: Custom-trained deep learning model  
-- **UI/UX**: `Streamlit`  
-- **Audio Handling**: Optional FFmpeg setup for Windows (`setup_ffmpeg.py`)
+- **Model**: YAMNet (pre-trained on AudioSet)
+- **Events Detected**: 
+  - Emergency sounds: siren, gunshot, explosion, alarm
+  - Human sounds: crying, screaming, shouting
+  - Environmental: fire, breaking glass, car crash
 
----
+### LLM Classification Prompt
+
+The Gemma-3 4B model uses a structured prompt that:
+
+1. **Analyzes** transcript content for emergency keywords
+2. **Considers** emotional state progression
+3. **Factors** background audio events
+4. **Applies** urgency escalation rules:
+   - High-confidence emergency sounds (≥0.7) → HIGH urgency
+   - Sustained fear/panic emotions (≥2s) → MEDIUM+ urgency  
+   - Explicit distress keywords → Immediate escalation
+
+## 📸 Screenshots
+
+### Upload Interface
+![Upload Interface](assets/upload-interface.png)
+
+### Analysis Results
+![Analysis](assets/websiteHome.jpg)
+
+### PDF Report Sample
+![PDF Report](assets/pdf-report-sample.png)
 
 ## 🤝 Contributing
 
-Pull requests are welcome! Feel free to fork the repo and submit improvements or suggestions via PRs.
+We welcome contributions! Please follow these steps:
 
----
+1. **Fork** the repository
+2. **Create** a feature branch (`git checkout -b feature/amazing-feature`)
+3. **Commit** your changes (`git commit -m 'Add amazing feature'`)
+4. **Push** to the branch (`git push origin feature/amazing-feature`)
+5. **Open** a Pull Request
 
-📢 _If you use or extend this project, consider ⭐ starring the repository!_
+### Development Guidelines
+
+- Run `black` and `ruff` for Python code formatting
+- Use `prettier` for frontend code formatting
+- Write tests for new features
+- Update documentation as needed
+- Follow conventional commit messages
+
+### Setting up Development Environment
+
+```bash
+# Backend linting
+cd ManoDhvani
+uv run main.py
+
+# Frontend linting  
+cd frontend-next
+npm run i && npm run dev
+```
+
+## 🙏 Acknowledgments
+
+- **PyAnnote** team for speaker diarization
+- **Google Cloud** for Speech-to-Text API
+- **TensorFlow Hub** for YAMNet model
+- **Ollama** for local LLM inference
+- **RAVDESS** dataset for emotion model training
+
+
+<div align="center">
+  <strong>Built with ❤️ for emergency responders worldwide</strong>
+</div>
