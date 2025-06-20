@@ -173,84 +173,132 @@ const EmergencyCallReport: React.FC<EmergencyCallReportProps> = ({
                 )}
                 <Box display="flex" gap={2} alignItems="center">
                   {/* Waveform */}
-                  {typeof waveformUrl === "string" &&
-                   waveformUrl !== "N/A" &&
-                   ((waveformUrl.startsWith("http") ||
-                     waveformUrl.startsWith("/") ||
-                     waveformUrl.startsWith("data:"))) && (
-                    <Box>
-                      <ImageIcon sx={{ verticalAlign: "middle", mr: 1 }} />
-                      {waveformUrl.startsWith("data:") ? (
-                        <Image
-                          src={waveformUrl}
-                          alt="Waveform"
-                          width={180}
-                          height={90}
-                          unoptimized
-                          style={{
-                            display: "block",
-                            marginTop: 4,
-                            borderRadius: 4,
-                            border: "1px solid #ddd",
-                          }}
-                        />
-                      ) : (
-                        <Image
-                          src={waveformUrl}
-                          alt="Waveform"
-                          width={180}
-                          height={90}
-                          unoptimized
-                          style={{
-                            display: "block",
-                            marginTop: 4,
-                            borderRadius: 4,
-                            border: "1px solid #ddd",
-                          }}
-                        />
-                      )}
-                    </Box>
-                  )}
+                  <Box>
+                    <Typography variant="body2" fontWeight="bold" mb={1}>
+                      Waveform:
+                    </Typography>
+                    {typeof waveformImgSrc === "string" &&
+                     waveformImgSrc !== "N/A" &&
+                     ((waveformImgSrc.startsWith("http") ||
+                       waveformImgSrc.startsWith("/") ||
+                       waveformImgSrc.startsWith("data:"))) ? (
+                      <Box>
+                        <ImageIcon sx={{ verticalAlign: "middle", mr: 1 }} />
+                        {waveformImgSrc.startsWith("data:") ? (
+                          <Image
+                            src={waveformImgSrc}
+                            alt="Waveform"
+                            width={180}
+                            height={90}
+                            unoptimized
+                            style={{
+                              display: "block",
+                              marginTop: 4,
+                              borderRadius: 4,
+                              border: "1px solid #ddd",
+                            }}
+                          />
+                        ) : (
+                          <Image
+                            src={waveformImgSrc}
+                            alt="Waveform"
+                            width={180}
+                            height={90}
+                            unoptimized
+                            style={{
+                              display: "block",
+                              marginTop: 4,
+                              borderRadius: 4,
+                              border: "1px solid #ddd",
+                            }}
+                          />
+                        )}
+                      </Box>
+                    ) : (
+                      <Typography 
+                        variant="body2" 
+                        color="text.secondary"
+                        sx={{ 
+                          fontStyle: "italic",
+                          p: 1,
+                          border: "1px dashed #ccc",
+                          borderRadius: 1,
+                          textAlign: "center",
+                          width: 180,
+                          height: 90,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center"
+                        }}
+                      >
+                        No waveform data available {}
+                      </Typography>
+                    )}
+                  </Box>
 
                   {/* Spectrogram */}
-                  {typeof spectrogramUrl === "string" &&
-                   spectrogramUrl !== "N/A" &&
-                   ((spectrogramUrl.startsWith("http") ||
-                     spectrogramUrl.startsWith("/") ||
-                     spectrogramUrl.startsWith("data:"))) && (
-                    <Box>
-                      <ImageIcon sx={{ verticalAlign: "middle", mr: 1 }} />
-                      {spectrogramUrl.startsWith("data:") ? (
-                        <Image
-                          src={spectrogramUrl}
-                          alt="Spectrogram"
-                          width={180}
-                          height={90}
-                          unoptimized
-                          style={{
-                            display: "block",
-                            marginTop: 4,
-                            borderRadius: 4,
-                            border: "1px solid #ddd",
-                          }}
-                        />
-                      ) : (
-                        <Image
-                          src={spectrogramUrl}
-                          alt="Spectrogram"
-                          width={180}
-                          height={90}
-                          unoptimized
-                          style={{
-                            display: "block",
-                            marginTop: 4,
-                            borderRadius: 4,
-                            border: "1px solid #ddd",
-                          }}
-                        />
-                      )}
-                    </Box>
-                  )}
+                  <Box>
+                    <Typography variant="body2" fontWeight="bold" mb={1}>
+                      Spectrogram:
+                    </Typography>
+                    {typeof spectrogramImgSrc === "string" &&
+                     spectrogramImgSrc !== "N/A" &&
+                     ((spectrogramImgSrc.startsWith("http") ||
+                       spectrogramImgSrc.startsWith("/") ||
+                       spectrogramImgSrc.startsWith("data:"))) ? (
+                      <Box>
+                        <ImageIcon sx={{ verticalAlign: "middle", mr: 1 }} />
+                        {spectrogramImgSrc.startsWith("data:") ? (
+                          <Image
+                            src={spectrogramImgSrc}
+                            alt="Spectrogram"
+                            width={180}
+                            height={90}
+                            unoptimized
+                            style={{
+                              display: "block",
+                              marginTop: 4,
+                              borderRadius: 4,
+                              border: "1px solid #ddd",
+                            }}
+                          />
+                        ) : (
+                          <Image
+                            src={spectrogramImgSrc}
+                            alt="Spectrogram"
+                            width={180}
+                            height={90}
+                            unoptimized
+                            style={{
+                              display: "block",
+                              marginTop: 4,
+                              borderRadius: 4,
+                              border: "1px solid #ddd",
+                            }}
+                          />
+                        )}
+                      </Box>
+                    ) : (
+                      <Typography 
+                        variant="body2" 
+                        color="text.secondary"
+                        sx={{ 
+                          fontStyle: "italic",
+                          p: 1,
+                          border: "1px dashed #ccc",
+                          borderRadius: 1,
+                          textAlign: "center",
+                          width: 180,
+                          height: 90,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center"
+                        }}
+                      >
+                        No spectrogram data available
+                      </Typography>
+                    )}
+                  </Box>
                 </Box>
               </Box>
             </Box>
@@ -263,7 +311,16 @@ const EmergencyCallReport: React.FC<EmergencyCallReportProps> = ({
               <Typography variant="subtitle1" color="text.secondary">
                 Emotion Probabilities
               </Typography>
-              <Box mt={1} sx={{ height: 260 }}>
+              <Box 
+                mt={1} 
+                sx={{ 
+                  height: { xs: 300, md: 320 },
+                  width: '100%',
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center'
+                }}
+              >
                 <BarChart
                   xAxis={[
                     {
@@ -287,10 +344,21 @@ const EmergencyCallReport: React.FC<EmergencyCallReportProps> = ({
                       max: 100,
                     },
                   ]}
-                  width={360}
-                  height={220}
-                  margin={{ left: 40, right: 10, top: 24, bottom: 40 }}
-                  sx={{ background: "#fff", borderRadius: 2 }}
+                  width={420}
+                  height={280}
+                  margin={{ left: 60, right: 20, top: 30, bottom: 60 }}
+                  sx={{ 
+                    background: "#fff", 
+                    borderRadius: 2,
+                    boxShadow: 1,
+                    '& .MuiChartsAxis-tick': {
+                      fontSize: '12px'
+                    },
+                    '& .MuiChartsAxis-label': {
+                      fontSize: '14px',
+                      fontWeight: 500
+                    }
+                  }}
                 />
               </Box>
               <Box display="flex" flexWrap="wrap" gap={1} mt={1}>
