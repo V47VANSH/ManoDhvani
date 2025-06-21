@@ -746,9 +746,80 @@ async def get_full_report(call_sid: str):
     doc = collection.find_one({"call_sid": call_sid})
     if not doc:
         raise HTTPException(status_code=404, detail="Report not found")
-    # serialize_full has already stripped _id and converted ObjectId/datetime
-    data = serialize_full(doc)
-    return JSONResponse(content=data)
+    
+    # Helper function to extract ObjectId or return string representation
+    def extract_object_id(obj_data):
+        if isinstance(obj_data, dict) and "$oid" in obj_data:
+            return obj_data["$oid"]
+        elif obj_data:
+            return str(obj_data)
+        return "N/A"
+    
+    # Helper function to extract number from MongoDB format
+    def extract_number(num_data):
+        if isinstance(num_data, dict) and "$numberDouble" in num_data:
+            return float(num_data["$numberDouble"])
+        elif num_data is not None:
+            return float(num_data)
+        return 0.0
+    
+    # Extract emotion probabilities and handle MongoDB format
+    emotion_probs = {}
+    raw_emotion_probs = doc.get("emotion_probs", {})
+    for emotion, prob_data in raw_emotion_probs.items():
+        emotion_probs[emotion] = extract_number(prob_data)
+    
+    raw_audio_b64, audio_path = fetch_from_gridfs(doc.get("audio"))
+    raw_waveform_b64, waveform_path = fetch_from_gridfs(doc.get("waveform"))
+    raw_spectrogram_b64, spectrogram_path = fetch_from_gridfs(doc.get("spectrogram"))
+    
+    # prepare segments if available
+    raw_audio_data = doc.get("audio_data", [])
+    segments = []
+    for chunk in raw_audio_data:
+        for speaker, data in chunk.items():
+            transcript_segment, confidences = data
+            # flatten confidences into [{ emotion, confidence }]
+            conf_list = []
+            for conf_obj in confidences or []:
+                for emo, val in conf_obj.items():
+                    conf_list.append({
+                        "emotion": emo,
+                        "confidence": extract_number(val)
+                    })
+            segments.append({
+                "speaker": speaker,
+                "transcript": transcript_segment,
+                "confidences": conf_list
+            })
+    
+    # fetch events if present
+    events = doc.get("events", [])
+    
+    return {
+        "status": "success",
+        "call_sid": doc.get("call_sid", "Unknown"),
+        "filename": doc.get("name", "Unknown"),
+        "from_no": doc.get("from_no", "N/A"),
+        "transcript": doc.get("transcript", ""),
+        "emotion": doc.get("Major emotion", doc.get("emotion", "Unknown")),
+        "confidence": extract_number(doc.get("confidence", 0.0)),
+        "emotion_probs": emotion_probs,
+        "timestamp": doc.get("timestamp", ""),
+        "category": doc.get("category", "uncategorized"),
+        "urgency": doc.get("urgency", "unknown"),
+        "processing_status": doc.get("status", "completed"),
+        "audioUrl": raw_audio_b64,
+        "audioSavedPath": "",
+        "waveformUrl": raw_waveform_b64,
+        "waveformSavedPath": "",
+        "spectrogramUrl": raw_spectrogram_b64,
+        "spectrogramSavedPath": "",
+        "attended_by": doc.get("attended_by"),
+        # new fields:
+        "segments": segments,
+        "events": events
+    }
 
 # serialization helpers
 def sanitize(obj):

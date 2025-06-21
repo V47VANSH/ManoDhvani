@@ -158,3 +158,92 @@ def transcribe_audio(y, sr):
 #     # except Exception as e:
 #     #     print(f"Transcription error: {e}")
 #     #     return ""
+
+
+# deepkey=""
+
+# def transcribe_audio(y, sr):
+#     """
+#     Transcribe audio from numpy array data using Deepgram
+#     Args:
+#         y: audio data as numpy array
+#         sr: sample rate
+#     Returns:
+#         transcript text as string
+#     """
+#     import tempfile
+#     import soundfile as sf
+    
+#     try:
+#         # Create temporary wav file from audio data
+#         tmp_wav = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+#         tmp_wav_path = tmp_wav.name
+#         tmp_wav.close()
+        
+#         # Write audio data to temporary file
+#         sf.write(tmp_wav_path, y, sr)
+        
+#         # Use Deepgram to transcribe the temporary file
+#         deepgram = DeepgramClient(deepkey)
+#         with open(tmp_wav_path, "rb") as file:
+#             buffer_data = file.read()
+        
+#         payload: FileSource = {
+#             "buffer": buffer_data,
+#         }
+        
+#         options = PrerecordedOptions(
+#             model="nova-3",
+#             smart_format=True,
+#         )
+        
+#         response = deepgram.listen.rest.v("1").transcribe_file(payload, options)
+#         print(f"Deepgram response: {response}")
+#         print(f"Response type: {response.results.channels[0]}")
+#         transcript = response.results.channels[0].alternatives[0].transcript
+        
+#         return transcript.strip()
+        
+#     except Exception as e:
+#         print(f"Transcription error: {e}")
+#         return ""
+#     finally:
+#         # Clean up temporary file
+#         if 'tmp_wav_path' in locals() and os.path.exists(tmp_wav_path):
+#             try: 
+#                 os.unlink(tmp_wav_path)
+#             except: 
+#                 pass
+
+# def convert_audio_to_array(audio_path):
+#     AUDIO_FILE = audio_path
+#     deepgram = DeepgramClient(deepkey)
+#     with open(AUDIO_FILE, "rb") as file:
+#         buffer_data = file.read()
+#     payload: FileSource = {
+#         "buffer": buffer_data,
+#     }
+#     #STEP 2: Configure Deepgram options for audio analysis
+#     options = PrerecordedOptions(
+#         model="nova-3",
+#         smart_format=True,
+#     )
+#     # STEP 3: Call the transcribe_file method with the text payload and options
+#     response = deepgram.listen.rest.v("1").transcribe_file(payload, options)
+    
+    
+#     # Extract the transcript from the response
+#     transcript = response.results.channels[0].alternatives[0].transcript
+#     return transcript
+
+   
+
+# if __name__ == "__main__":
+#     logging.basicConfig(level=logging.INFO)
+#     verboselogs.install()
+#     logging.getLogger("deepgram").setLevel(logging.DEBUG)
+
+#     # Example usage
+#     audio_path = "audio_files/sample_audio.mp4"  # Replace with your audio file path
+#     transcript = convert_audio_to_array(audio_path)
+#     print(f"Transcript: {transcript}")
