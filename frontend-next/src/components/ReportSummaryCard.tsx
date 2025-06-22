@@ -28,77 +28,136 @@ export default function ReportSummaryCard({ report }: Props) {
       case 'pending': return '#f59e0b';
       default: return '#6b7280';
     }
-  };
-
-  return (
+  };  return (
     <div
       style={{
         border: "1px solid #e5e7eb",
-        borderRadius: 12,
-        padding: 20,
-        width: 320,
-        background: "linear-gradient(135deg, #ffffff 0%, #f9fafb 100%)",
-        boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)",
-        transition: "all 0.3s ease",
+        borderRadius: 24,
+        padding: 32,
+        width: "80%",
+        maxWidth: "1200px",
+        minHeight: 200,
+        background: "linear-gradient(135deg, #ffffff 0%, #f8fafc 50%, #f1f5f9 100%)",
+        boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.1)",
+        transition: "all 0.4s cubic-bezier(0.4, 0, 0.2, 1)",
         cursor: "pointer",
         fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.transform = "translateY(-2px)";
-        e.currentTarget.style.boxShadow = "0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)";
+        position: "relative",
+        overflow: "hidden",
+      }}      onMouseEnter={(e) => {
+        e.currentTarget.style.transform = "translateY(-8px) scale(1.03)";
+        e.currentTarget.style.boxShadow = "0 35px 60px -12px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.2)";
+        e.currentTarget.style.filter = "brightness(1.1)";
       }}
       onMouseLeave={(e) => {
-        e.currentTarget.style.transform = "translateY(0)";
-        e.currentTarget.style.boxShadow = "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)";
+        e.currentTarget.style.transform = "translateY(0) scale(1)";
+        e.currentTarget.style.boxShadow = "0 25px 50px -12px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.1)";
+        e.currentTarget.style.filter = "brightness(1)";
       }}
     >
-      <div style={{ marginBottom: 16, borderBottom: "1px solid #e5e7eb", paddingBottom: 12 }}>
-        <p style={{ margin: 0, fontSize: 14, color: "#6b7280", fontWeight: 500 }}>
-          <strong>Call ID:</strong> 
-          <span style={{ color: "#374151", marginLeft: 8, fontFamily: "monospace" }}>
-            {report.call_sid}
-          </span>
-        </p>
-      </div>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <p style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "#111827" }}>
-          {report.name}
-        </p>
-        
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <span style={{
-            backgroundColor: getUrgencyColor(report.urgency),
-            color: "white",
-            padding: "4px 8px",
-            borderRadius: 6,
-            fontSize: 12,
+      <div style={{ 
+        position: "relative", 
+        zIndex: 1,
+        background: "rgba(255, 255, 255, 0.95)",
+        borderRadius: 16,
+        padding: 24,
+        backdropFilter: "blur(10px)",
+        boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.1)"
+      }}>
+        <div style={{ 
+          marginBottom: 20, 
+          borderBottom: "2px solid rgba(255, 255, 255, 0.3)", 
+          paddingBottom: 16 
+        }}>
+          <p style={{ 
+            margin: 0, 
+            fontSize: 15, 
+            color: "#1f2937", 
             fontWeight: 600,
-            textTransform: "uppercase"
+            letterSpacing: "0.5px"
           }}>
-            {report.urgency}
-          </span>
-          
-          <span style={{
-            backgroundColor: getStatusColor(report.status),
-            color: "white",
-            padding: "4px 8px",
-            borderRadius: 6,
-            fontSize: 12,
-            fontWeight: 600
-          }}>
-            {report.status}
-          </span>
+            <strong style={{ color: "#4f46e5" }}>Call ID:</strong> 
+            <span style={{ 
+              color: "#6366f1", 
+              marginLeft: 12, 
+              fontFamily: "JetBrains Mono, Monaco, monospace",
+              backgroundColor: "rgba(99, 102, 241, 0.1)",
+              padding: "4px 8px",
+              borderRadius: 6,
+              fontSize: 13
+            }}>
+              {report.call_sid}
+            </span>
+          </p>
         </div>
 
-        <p style={{ margin: 0, fontSize: 14, color: "#4b5563" }}>
-          <strong>Category:</strong> 
-          <span style={{ marginLeft: 8, color: "#6b7280" }}>{report.category}</span>
-        </p>
-        
-        <p style={{ margin: 0, fontSize: 13, color: "#9ca3af", fontStyle: "italic" }}>
-          {new Date(report.timestamp).toLocaleString()}
-        </p>
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <p style={{ 
+            margin: 0, 
+            fontSize: 20, 
+            fontWeight: 700, 
+            color: "#111827",
+            textShadow: "0 1px 2px rgba(0,0,0,0.1)"
+          }}>
+            {report.name}
+          </p>
+          
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={{
+              backgroundColor: getUrgencyColor(report.urgency),
+              color: "white",
+              padding: "8px 16px",
+              borderRadius: 12,
+              fontSize: 13,
+              fontWeight: 700,
+              textTransform: "uppercase",
+              letterSpacing: "0.5px",
+              boxShadow: `0 4px 12px ${getUrgencyColor(report.urgency)}40`,
+              border: "2px solid rgba(255,255,255,0.2)"
+            }}>
+              {report.urgency}
+            </span>
+            
+            <span style={{
+              backgroundColor: getStatusColor(report.status),
+              color: "white",
+              padding: "8px 16px",
+              borderRadius: 12,
+              fontSize: 13,
+              fontWeight: 700,
+              boxShadow: `0 4px 12px ${getStatusColor(report.status)}40`,
+              border: "2px solid rgba(255,255,255,0.2)"
+            }}>
+              {report.status}
+            </span>
+          </div>
+
+          <p style={{ 
+            margin: 0, 
+            fontSize: 16, 
+            color: "#374151",
+            fontWeight: 500
+          }}>
+            <strong style={{ color: "#1f2937" }}>Category:</strong> 
+            <span style={{ 
+              marginLeft: 12, 
+              color: "#6366f1",
+              fontWeight: 600
+            }}>
+              {report.category}
+            </span>
+          </p>
+          
+          <p style={{ 
+            margin: 0, 
+            fontSize: 14, 
+            color: "#6b7280", 
+            fontStyle: "italic",
+            fontWeight: 500,
+            opacity: 0.8
+          }}>
+            📅 {new Date(report.timestamp).toLocaleString()}
+          </p>        </div>
       </div>
     </div>
   );

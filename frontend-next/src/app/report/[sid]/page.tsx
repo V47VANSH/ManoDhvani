@@ -32,9 +32,9 @@ export default async function ReportPage(props: Params) {
         category={report.category}
         urgency={report.urgency}
         status={report.status}
-        audioUrl={report.audio}
-        waveformUrl={report.waveform}
-        spectrogramUrl={report.spectrogram}
+        audioUrl={report.audioUrl}
+        waveformUrl={report.waveformUrl}
+        spectrogramUrl={report.spectrogramUrl}
         attendedBy={report.attended_by}
       />
     </main>
