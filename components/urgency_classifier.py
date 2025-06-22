@@ -2,7 +2,7 @@
 components/urgency_classifier.py
 ────────────────────────────────
 A single helper that feeds **full call context** to an Ollama LLM
-(e.g. gemma3:4b) and extracts three values:
+(e.g. llama2:7b) and extracts three values:
 
     • category        (fire, accident, theft, …)
     • urgency_level   (critical, high, moderate, low, non_emergency)
@@ -51,7 +51,7 @@ You receive a JSON object that contains:
 Analyse all these signals and return ONLY valid JSON (no markdown):
 
 {{
-  "category": "<fire | domestic_violence | cyber_fraud | medical_emergency | accident | theft | street_violence | other>",
+  "category": "<fire | burglary | domestic_violence | cyber_fraud | medical_emergency | accident | theft | street_violence | kidnap | other>",
   "urgency_level": "<critical | high | moderate | low | non_emergency>",
   "confidence": <0‑100 float>
 }}
@@ -67,7 +67,7 @@ _prompt = ChatPromptTemplate.from_template(_PROMPT_TMPL.strip())
 
 # Configure your local Ollama model name here
 _llm = OllamaLLM(
-    model="gemma3:4b",  # change if you use another local model
+    model="gemma3:4b", 
     temperature=0.1,
     num_predict=300,
     num_ctx=4096,
@@ -124,7 +124,7 @@ def classify_urgency(context_dict: dict) -> Tuple[str, str, float]:
     conf = float(data.get("confidence", 50.0))
     
     valid_cat = {
-        "fire", "domestic_violence", "cyber_fraud",
+        "fire", "burglary", "domestic_violence", "cyber_fraud",
         "medical_emergency", "accident", "theft",
         "street_violence", "other",
     }
@@ -143,12 +143,16 @@ def classify_urgency(context_dict: dict) -> Tuple[str, str, float]:
 # ──────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     demo_context = {
-        "full_transcript": "Fire in Sector‑27, two people trapped!",
+        "full_transcript": "Emergency. Don't open the door. I have an emergency. There is an intruder in my house and you need to come right now. Your address?",
         "speaker_segments": [
-            {"speaker": "SPEAKER_00", "start": 0.0, "end": 4.0,
-             "text": "Please help, there is fire!", "emotion": "Fear", "confidence": 0.91}
+            {"speaker": "SPEAKER_00", "start": 0.5, "end": 1.1,
+             "text": "emergency", "emotion": "Sad", "confidence": 0.24},
+            {"speaker": "SPEAKER_01", "start": 1.6, "end": 6.1,
+             "text": "Don't open the door. I have an emergency. There is an intruder in my house and you need to come right now.", "emotion": "Fear", "confidence": 0.35},
+            {"speaker": "SPEAKER_00", "start": 6.1, "end": 6.5,
+             "text": "your address", "emotion": "Neutral", "confidence": 0.19}
         ],
-        "background": [{"label": "Siren", "confidence": 0.85}],
+        "background": [],
     }
     print("Testing urgency classification …")
     print(classify_urgency(demo_context))

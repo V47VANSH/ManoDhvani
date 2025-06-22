@@ -1,26 +1,18 @@
-# app.py
 import tempfile
 from pathlib import Path
 
 import streamlit as st
-
-# ──────────────────────────────────────────────────────────────
-#  Your modular imports
-# ──────────────────────────────────────────────────────────────
 from components.whisper_transcriber_streamlit import transcribe_audio_file
 from components.emotion_classifier import classify_emotion
 from components.urgency_classifier import classify_urgency
 from components.log_manager import display_log, save_to_log
 from components.audio_visualiser import visualise_audio
+from components.speaker_diarization import get_speaker_segments           # (audio_path) -> list[dict]
+from components.background_voices import detect_background_sounds  # (audio_bytes) -> list[dict]
 from utils.setup_ffmpeg import ensure_ffmpeg
 from utils.audio_utils import slice_audio_ffmpeg
 
-
-# NEW modules you plan to add ↓ (create stubs if not ready)
-from components.speaker_diarization import get_speaker_segments           # (audio_path) -> list[dict]
-from components.background_voices import detect_background_sounds  # (audio_bytes) -> list[dict]
-
-ensure_ffmpeg()  # makes sure ffmpeg is available for Whisper
+ensure_ffmpeg()  
 
 
 # ──────────────────────────────────────────────────────────────
@@ -40,7 +32,6 @@ def main() -> None:
 
         st.markdown("---")
         st.header("📃 Past Logs")
-        # Only ONE call → avoids duplicate download_button IDs
         display_log()
 
     # ── Main area ─────────────────────────────────────────────
@@ -69,10 +60,6 @@ def main() -> None:
         with st.spinner("Detecting background sounds..."):
             background_events = detect_background_sounds(audio_bytes)
 
-        with st.spinner("Classifying overall emotion..."):
-            overall_emotion, overall_conf, overall_probs = classify_emotion(
-                audio_bytes, filename=uploaded_file.name
-            )
 
         # Speaker‑wise transcription & emotion
         per_speaker_results = []
@@ -97,9 +84,23 @@ def main() -> None:
             )
             Path(sfile.name).unlink(missing_ok=True)
 
+        # Build combined_context after per_speaker_results is ready
+        combined_context = {
+            "full_transcript": full_transcript,
+            "speaker_segments": per_speaker_results,
+            "background": background_events,
+        }
+
+        with st.spinner("Classifying overall emotion..."):
+            overall_emotion, overall_conf, overall_probs = classify_emotion(
+                audio_bytes,
+                context_dict=combined_context,   # new argument
+                filename=uploaded_file.name
+            )
+
 
         # ------------------------------------------------------
-        # 3) Urgency classification (LLM or other)
+        # 3) Urgency classification (LLM)
         # ------------------------------------------------------
         combined_context = {
             "full_transcript": full_transcript,
@@ -141,7 +142,11 @@ def main() -> None:
             st.write(f"**Category:** {urgency_category}")
             st.write(f"🚨 **Level:** {urgency_level}")
             st.metric("Model Confidence (%)", f"{urgency_conf:.1f}")
-            st.metric("Overall Emotion", overall_emotion, f"{overall_conf:.2f}")
+            st.metric(
+                "Overall Emotion",
+                overall_emotion,
+                f"{overall_conf:.2f} (p={overall_probs[overall_emotion]:.2f})"
+            )
 
         # ------------------------------------------------------
         # 5) Save to log
