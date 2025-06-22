@@ -11,7 +11,7 @@ import soundfile as sf
 
 ensure_ffmpeg()
 
-# model = whisper.load_model("base")
+# model = whisper.load_model("large")
 def load_raw_pcm_fast(filepath, sample_rate=16000, dtype=np.int16, channels=1, normalize=True):
     # Load raw PCM data
     raw_data = np.fromfile(filepath, dtype=dtype)

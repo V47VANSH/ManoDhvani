@@ -1,77 +1,154 @@
-import re
+"""
+components/urgency_classifier.py
+────────────────────────────────
+A single helper that feeds **full call context** to an Ollama LLM
+(e.g. gemma3:4b) and extracts three values:
 
-# Define basic keyword lists
-CATEGORY_KEYWORDS = {
-    "Medical": [
-        "heart", "attack", "ambulance", "injury", "unconscious", "bleeding", "stroke",
-        "seizure", "breathing problem", "chest pain", "collapsed", "not breathing", "dizzy",
-        "nauseous", "fever", "infection", "diabetic", "pain", "wound", "hurt", "sick",
-        "burn", "cut", "scratched", "bruised", "fracture", "vomiting", "choking",
-        "high temperature", "loss of blood", "headache", "pulse", "fainted", "not responsive",
-        "low sugar", "asthma", "inhaler", "overdose", "alcohol poisoning", "drunk",
-        "swelling", "redness", "discoloration", "medical help", "can't breathe",
-        "something wrong", "health issue", "body hurting", "back pain", "ear pain",
-        "stomach ache", "collapsed person", "needs doctor", "medic"
+    • category        (fire, accident, theft, …)
+    • urgency_level   (critical, high, moderate, low, non_emergency)
+    • confidence (%)  model‑reported certainty 0‑100
+
+The call‑context you must pass in is a dictionary:
+
+{
+    "full_transcript": str,
+    "speaker_segments": [
+        { "speaker": str, "start": float, "end": float,
+          "text": str, "emotion": str, "confidence": float }
     ],
-    "Crime": [
-        "robbery", "gun", "weapon", "theft", "assault", "burglary", "kidnapping", "hijack",
-        "shooting", "stab", "violence", "fight", "criminal", "breaking in", "someone broke in",
-        "someone with a knife", "armed", "masked man", "suspicious person", "blackmail",
-        "molest", "rape", "murder", "threaten", "smuggling", "snatching", "gang", "goons",
-        "violator", "stalking", "following me", "drug dealing", "illegal", "scam", "cheating",
-        "cybercrime", "bullying", "extortion", "shoplifting", "vandal", "destruction",
-        "harassment", "abduction", "abuser", "suspect", "illegal activity"
-    ],
-    "Fire": [
-        "fire", "burning", "flames", "blaze", "smoke", "sparks", "explosion", "blast",
-        "gas leak", "electrical fire", "wildfire", "forest fire", "house on fire", "fire alarm",
-        "smoke everywhere", "flaming", "caught fire", "scorch", "ignited", "fire broke out",
-        "kitchen fire", "building on fire", "chemical fire", "combustion", "smolder",
-        "flaring", "charred", "burnt", "overheated", "short circuit", "power surge",
-        "fire in room", "fire accident", "boiler blast"
-    ],
-    "Domestic Abuse": [
-        "abuse", "domestic", "violence", "he's hitting me", "beating", "punch", "slap",
-        "choking", "screaming", "yelling", "verbal abuse", "emotional abuse", "physical abuse",
-        "she hit me", "threatening", "throwing things", "locked me", "gaslighting",
-        "controlling", "toxic", "hurting me", "harassment", "kicking", "mental torture",
-        "wife abuse", "husband hitting", "abusive partner", "violence at home",
-        "crying in background", "fight in house", "domestic violence", "child abuse",
-        "partner hitting", "family abuse", "spouse threatening", "someone hurting",
-        "fight at home", "banging", "fear for life"
-    ],
-    "Accident": [
-        "accident", "crash", "car crash", "hit and run", "vehicle", "bike accident",
-        "fell down", "ran over", "truck hit", "highway accident", "pile-up", "overturned",
-        "road injury", "hurt in accident", "rear-ended", "side collision", "ran into pole",
-        "car flipped", "tyre burst", "lost control", "steering failed", "ran off road",
-        "impact", "banged into", "airbags deployed", "bus crash", "auto flipped",
-        "road mishap", "slipped", "fall", "bridge collapse", "collision", "tram accident",
-        "drunk driving", "vehicle fire", "pedestrian hit", "traffic jam due to crash"
-    ],
-    "Mental Health": [
-        "suicidal", "want to die", "depressed", "panic", "anxiety", "can't take it anymore",
-        "alone", "overwhelmed", "self harm", "cut myself", "want to kill myself",
-        "mental breakdown", "paranoid", "voices", "delusional", "crazy", "unstable",
-        "nervous", "stressed", "can't breathe", "crying a lot", "hopeless", "can't cope",
-        "losing control", "hearing voices", "hallucinating", "trauma", "triggered",
-        "breakdown", "crying uncontrollably", "need therapy", "depression", "burnout",
-        "emotional", "want to disappear", "lost", "not feeling okay", "can't sleep",
-        "feeling unsafe", "need someone to talk", "help my mind", "freaking out"
+    "background": [
+        { "label": str, "confidence": float }
     ]
 }
 
+Dependencies  (add to requirements.txt if missing)
+──────────────────────────────────────────────────
+langchain-core
+langchain-ollama   (pip install langchain-ollama)
+ollama             (the local server must be running)
+"""
 
-def classify_urgency(transcripted_text):
-    transcript_lower = transcripted_text.lower()
+from __future__ import annotations
 
-    # Default value
-    category = "General"
+import json
+import re
+from typing import Tuple
 
-    # Determine category
-    for cat, keywords in CATEGORY_KEYWORDS.items():
-        if any(kw in transcript_lower for kw in keywords):
-            category = cat
-            break
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_ollama.llms import OllamaLLM
 
-    return category
+# ──────────────────────────────────────────────────────────────
+#  Prompt template
+# ──────────────────────────────────────────────────────────────
+_PROMPT_TMPL = """
+You are an intelligent emergency‑call analyzer.
+
+You receive a JSON object that contains:
+• "full_transcript"  – entire call transcript
+• "speaker_segments" – list of {{speaker,start,end,text,emotion,confidence}}
+• "background"       – list of {{label,confidence}}
+
+Analyse all these signals and return ONLY valid JSON (no markdown):
+
+{{
+  "category": "<fire | domestic_violence | cyber_fraud | medical_emergency | accident | theft | street_violence | other>",
+  "urgency_level": "<critical | high | moderate | low | non_emergency>",
+  "confidence": <0‑100 float>
+}}
+
+---------------
+CALL CONTEXT:
+```json
+{context}
+```
+"""
+
+_prompt = ChatPromptTemplate.from_template(_PROMPT_TMPL.strip())
+
+# Configure your local Ollama model name here
+_llm = OllamaLLM(
+    model="gemma3:4b",  # change if you use another local model
+    temperature=0.1,
+    num_predict=300,
+    num_ctx=4096,
+)
+
+_chain = _prompt | _llm
+
+# ──────────────────────────────────────────────────────────────
+#  Public helper
+# ──────────────────────────────────────────────────────────────
+def classify_urgency(context_dict: dict) -> Tuple[str, str, float]:
+    """
+    Parameters
+    ----------
+    context_dict : dict
+        {
+            "full_transcript": str,
+            "speaker_segments": [...],
+            "background": [...]
+        }
+    
+    Returns
+    -------
+    category        : str   e.g. "fire"
+    urgency_level   : str   e.g. "critical"
+    confidence      : float 0‑100 (clamped)
+    """
+    # 1) Call LLM
+    raw = _chain.invoke(
+        {"context": json.dumps(context_dict, ensure_ascii=False)}
+    ).strip()
+    
+    # 2) Extract JSON subsequence
+    json_str = None
+    if raw.startswith("{"):
+        json_str = raw
+    else:
+        m = re.search(r"\{.*\}", raw, re.S)
+        if m:
+            json_str = m.group()
+    
+    if not json_str:
+        # fallback
+        return "other", "moderate", 50.0
+    
+    try:
+        data = json.loads(json_str)
+    except json.JSONDecodeError:
+        return "other", "moderate", 50.0
+    
+    # 3) Normalise / validate
+    cat = str(data.get("category", "other")).lower().strip()
+    lvl = str(data.get("urgency_level", "moderate")).lower().strip()
+    conf = float(data.get("confidence", 50.0))
+    
+    valid_cat = {
+        "fire", "domestic_violence", "cyber_fraud",
+        "medical_emergency", "accident", "theft",
+        "street_violence", "other",
+    }
+    valid_lvl = {"critical", "high", "moderate", "low", "non_emergency"}
+    
+    if cat not in valid_cat:
+        cat = "other"
+    if lvl not in valid_lvl:
+        lvl = "moderate"
+    conf = max(0.0, min(conf, 100.0))   # clamp 0‑100
+    
+    return cat, lvl, conf
+
+# ──────────────────────────────────────────────────────────────
+#  Quick CLI test
+# ──────────────────────────────────────────────────────────────
+if __name__ == "__main__":
+    demo_context = {
+        "full_transcript": "Fire in Sector‑27, two people trapped!",
+        "speaker_segments": [
+            {"speaker": "SPEAKER_00", "start": 0.0, "end": 4.0,
+             "text": "Please help, there is fire!", "emotion": "Fear", "confidence": 0.91}
+        ],
+        "background": [{"label": "Siren", "confidence": 0.85}],
+    }
+    print("Testing urgency classification …")
+    print(classify_urgency(demo_context))

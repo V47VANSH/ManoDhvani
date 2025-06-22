@@ -1,70 +1,165 @@
+# app.py
+import tempfile
+from pathlib import Path
+
 import streamlit as st
-from components.audio_input import audio_input_section
-from whisper_transcriber import transcribe_audio
+
+# ──────────────────────────────────────────────────────────────
+#  Your modular imports
+# ──────────────────────────────────────────────────────────────
+from components.whisper_transcriber_streamlit import transcribe_audio_file
 from components.emotion_classifier import classify_emotion
 from components.urgency_classifier import classify_urgency
-from NLP.nlp_analysis import calculate_urgency
 from components.log_manager import display_log, save_to_log
-import tempfile
-from utils.setup_ffmpeg import ensure_ffmpeg
 from components.audio_visualiser import visualise_audio
-from Liveworker import process_audio_file_with_live_worker
+from utils.setup_ffmpeg import ensure_ffmpeg
+from utils.audio_utils import slice_audio_ffmpeg
 
-ensure_ffmpeg()
+
+# NEW modules you plan to add ↓ (create stubs if not ready)
+from components.speaker_diarization import get_speaker_segments           # (audio_path) -> list[dict]
+from components.background_voices import detect_background_sounds  # (audio_bytes) -> list[dict]
+
+ensure_ffmpeg()  # makes sure ffmpeg is available for Whisper
 
 
-def main():
+# ──────────────────────────────────────────────────────────────
+#  Streamlit Dashboard
+# ──────────────────────────────────────────────────────────────
+def main() -> None:
     st.set_page_config(page_title="Emergency Call Analyzer", layout="wide")
     st.title("🚨 Emergency Call Analyzer")
-    
-    st.sidebar.header("Upload or Record Audio")
-    audio_file, audio_bytes = audio_input_section()
 
-    
-    if audio_bytes:
-        st.audio(audio_bytes, format='audio/wav')
+    # ── Sidebar: upload & logs ─────────────────────────────────
+    with st.sidebar:
+        st.header("🎧 Upload Audio")
+        uploaded_file = st.file_uploader(
+            "Choose an audio file",
+            type=["wav", "mp3", "m4a", "aac", "flac", "ogg"],
+        )
+
+        st.markdown("---")
+        st.header("📃 Past Logs")
+        # Only ONE call → avoids duplicate download_button IDs
+        display_log()
+
+    # ── Main area ─────────────────────────────────────────────
+    if uploaded_file:
+        # ------------------------------------------------------
+        # 1) Save upload to temp file
+        # ------------------------------------------------------
+        audio_bytes = uploaded_file.read()
+        with tempfile.NamedTemporaryFile(delete=False, suffix=Path(uploaded_file.name).suffix) as tmp:
+            tmp.write(audio_bytes)
+            tmp_path = tmp.name
+
+        # Show player + waveform
+        st.audio(audio_bytes, format="audio/wav")
         visualise_audio(audio_bytes)
 
-        # Save uploaded audio to a temporary file
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp_file:
-            tmp_file.write(audio_bytes)
-            temp_audio_path = tmp_file.name
-            result = process_audio_file_with_live_worker(temp_audio_path)
+        # ------------------------------------------------------
+        # 2) Run heavy pipelines inside spinners
+        # ------------------------------------------------------
+        with st.spinner("Running speaker diarization..."):
+            speaker_segments = get_speaker_segments(tmp_path)  # list of dicts
 
-        # Get the filename to use with hardcoded classification
-        filename = audio_file.name if audio_file is not None else None
+        with st.spinner("Transcribing full audio (Whisper)..."):
+            full_transcript = transcribe_audio_file(tmp_path)
 
-        # Transcription
-        transcripted_text = transcribe_audio(temp_audio_path)
+        with st.spinner("Detecting background sounds..."):
+            background_events = detect_background_sounds(audio_bytes)
 
-        # Emotion Classification (pass filename)
-        emotion, confidence, emotion_probs = classify_emotion(audio_bytes, filename=filename)
+        with st.spinner("Classifying overall emotion..."):
+            overall_emotion, overall_conf, overall_probs = classify_emotion(
+                audio_bytes, filename=uploaded_file.name
+            )
 
-        st.subheader("🤖 Emotion Detected: ")
-        st.write(f"**{emotion}** ({confidence:.2f} confidence)")
-        st.bar_chart(emotion_probs)
+        # Speaker‑wise transcription & emotion
+        per_speaker_results = []
+        for seg in speaker_segments:
+            seg_start, seg_end = seg["start"], seg["end"]
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as sfile:
+                slice_audio_ffmpeg(tmp_path, sfile.name, seg_start, seg_end)
+
+            seg_text = transcribe_audio_file(sfile.name)
+            with open(sfile.name, "rb") as f:
+                seg_emotion, seg_conf, _ = classify_emotion(f.read(), filename=None)
+
+            per_speaker_results.append(
+                {
+                    "speaker": seg["speaker"],
+                    "start": seg_start,
+                    "end": seg_end,
+                    "text": seg_text,
+                    "emotion": seg_emotion,
+                    "confidence": seg_conf,
+                }
+            )
+            Path(sfile.name).unlink(missing_ok=True)
 
 
-        # Transcription
-        st.subheader("📄 Transcript")
-        st.text(transcripted_text)
+        # ------------------------------------------------------
+        # 3) Urgency classification (LLM or other)
+        # ------------------------------------------------------
+        combined_context = {
+            "full_transcript": full_transcript,
+            "speaker_segments": per_speaker_results,
+            "background": background_events,
+        }
+        with st.spinner("Assessing urgency (LLM)…"):
+            urgency_category, urgency_level, urgency_conf = classify_urgency(combined_context)
 
-        # NLP-based Urgency level, percentage & Category
-        st.subheader("⚡ Emergency Insights")
-        category = classify_urgency(transcripted_text)
-        st.write(f"**Emergency Category:** {category}")
-        percentage, urgency_label = calculate_urgency(transcripted_text)
-        st.write(f"🚨 Urgency Level: {urgency_label} ({percentage:.2f}%)")
+        # ------------------------------------------------------
+        # 4) Display results
+        # ------------------------------------------------------
+        tab_full, tab_speakers, tab_bg, tab_urg = st.tabs(
+            ["📄 Transcript", "🗣️ Speakers", "🔊 Background", "⚡ Urgency"]
+        )
 
-        # Save to log
-        save_to_log(audio_file.name if audio_file else "recorded_audio", emotion, confidence, urgency_label, category, percentage, transcripted_text)
+        with tab_full:
+            st.subheader("Full Transcript")
+            st.text(full_transcript)
+
+        with tab_speakers:
+            st.subheader("Speaker‑wise Analysis")
+            for r in per_speaker_results:
+                with st.expander(f"{r['speaker']}  [{r['start']:.1f}s–{r['end']:.1f}s]"):
+                    st.write(r["text"])
+                    st.info(f"Emotion: **{r['emotion']}** ({r['confidence']:.2f})")
+
+        with tab_bg:
+            st.subheader("Detected Background Sounds")
+            if background_events:
+                for ev in background_events:
+                    st.write(f"• {ev['label']}  ({ev['confidence']:.2f})")
+            else:
+                st.write("No significant background events detected.")
+
+
+        with tab_urg:
+            st.subheader("Urgency Assessment")
+            st.write(f"**Category:** {urgency_category}")
+            st.write(f"🚨 **Level:** {urgency_level}")
+            st.metric("Model Confidence (%)", f"{urgency_conf:.1f}")
+            st.metric("Overall Emotion", overall_emotion, f"{overall_conf:.2f}")
+
+        # ------------------------------------------------------
+        # 5) Save to log
+        # ------------------------------------------------------
+        save_to_log(
+            uploaded_file.name,
+            overall_emotion,
+            overall_conf,
+            urgency_level,
+            urgency_category,
+            urgency_conf,
+            full_transcript,
+        )
 
     else:
-        st.info("Either upload or record audio to proceed.")
+        st.info("Upload an audio file to start the analysis.")
 
-    st.sidebar.markdown("---")
-    st.sidebar.header("📃 Past Logs")
-    display_log()
 
+# ──────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     main()
