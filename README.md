@@ -129,12 +129,9 @@ cd ManoDhvani
 
 ```bash
 
-# Create virtual environment
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
 # Install dependencies
-pip install -r requirements.txt
+pip install uv
+uv sync
 
 # Environment variables
 cp .env.example .env
@@ -142,7 +139,6 @@ cp .env.example .env
 # HF_TOKEN=your_huggingface_token
 # GOOGLE_APPLICATION_CREDENTIALS=path/to/credentials.json
 # MONGODB_URI=mongodb://localhost:27017/manodhvani
-# OLLAMA_BASE_URL=http://localhost:11434
 ```
 
 ### 3. Start Ollama with Gemma
@@ -154,14 +150,12 @@ curl -fsSL https://ollama.ai/install.sh | sh
 # Pull Gemma-3 4B model
 ollama pull gemma3:4b
 
-# Start Ollama server
-ollama serve
 ```
 
 ### 4. Start Backend Server
 
 ```bash
-uvicorn main:app --reload --port 8000
+uv run uvicorn main:app --reload --port 8000
 ```
 
 Backend will be available at `http://localhost:8000`
