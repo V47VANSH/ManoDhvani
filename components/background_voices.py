@@ -8,9 +8,12 @@ import librosa
 import csv
 from pathlib import Path
 
+from config import settings
+
+
 class BackgroundSoundDetector:
     def __init__(self):
-        self.model = hub.load('https://tfhub.dev/google/yamnet/1')
+        self.model = hub.load(settings.yamnet_handle)
         self.class_names = self._load_yamnet_class_names()
     
     def _load_yamnet_class_names(self):

@@ -25,6 +25,8 @@ import tempfile
 import shutil
 from bson import ObjectId      # new import for ObjectId checks
 
+from config import settings
+
 
 # Add this import at the top
 try:
@@ -49,18 +51,26 @@ app = FastAPI(title="Twilio Live Call Handler", version="1.0.0")
 # CORS middleware for Next.js frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "https://your-nextjs-domain.com"],
+    allow_origins=list(settings.cors_origins),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 # Twilio configuration
-TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID")
-TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
-TWILIO_PHONE_NUMBER = os.getenv("TWILIO_PHONE_NUMBER")
+TWILIO_ACCOUNT_SID = settings.twilio_account_sid
+TWILIO_AUTH_TOKEN = settings.twilio_auth_token
+TWILIO_PHONE_NUMBER = settings.twilio_phone_number
 
-twilio_client = Client(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN)
+# The telephony routes are optional: without credentials the rest of the API
+# (upload, reports, live WebSocket) must still start.
+twilio_client = (
+    Client(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN)
+    if TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN
+    else None
+)
+if twilio_client is None:
+    logger.warning("Twilio credentials not set — /voice and /webhook/* routes are disabled.")
 
 # In-memory storage for active calls (use Redis/database in production)
 active_calls: Dict[str, dict] = {}
@@ -860,8 +870,8 @@ if __name__ == "__main__":
     # Run the application
     uvicorn.run(
         "main:app",
-        host="0.0.0.0",
-        port=8000,
+        host=settings.api_host,
+        port=settings.api_port,
         reload=True,
         log_level="info"
     )

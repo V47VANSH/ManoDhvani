@@ -4,12 +4,14 @@ import librosa
 from tensorflow.keras.models import load_model
 from sklearn.preprocessing import OneHotEncoder
 
+from config import settings
+
 # ========== Emotion Classes ==========
 
 emotions = ['angry', 'disgust', 'fearful', 'happy', 'neutral', 'sad']
 
 # ========== Load Trained Model ==========
-model = load_model("ravdess_cremad_focal_bilstm.h5", compile=False)
+model = load_model(settings.model_path("ravdess_cremad_focal_bilstm.h5"), compile=False)
 
 # ========== OneHotEncoder for Labels ==========
 encoder = OneHotEncoder(sparse_output=False)

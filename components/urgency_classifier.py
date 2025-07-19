@@ -37,6 +37,8 @@ from typing import Tuple
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama.llms import OllamaLLM
 
+from config import settings
+
 # ──────────────────────────────────────────────────────────────
 #  Prompt template
 # ──────────────────────────────────────────────────────────────
@@ -65,9 +67,10 @@ CALL CONTEXT:
 
 _prompt = ChatPromptTemplate.from_template(_PROMPT_TMPL.strip())
 
-# Configure your local Ollama model name here
+# Model name and host come from OLLAMA_MODEL / OLLAMA_HOST (see .env.example)
 _llm = OllamaLLM(
-    model="gemma3:4b", 
+    model=settings.ollama_model,
+    base_url=settings.ollama_host,
     temperature=0.1,
     num_predict=300,
     num_ctx=4096,

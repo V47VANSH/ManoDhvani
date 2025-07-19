@@ -34,10 +34,12 @@ import numpy as np
 import librosa
 from tensorflow.keras.models import load_model
 
+from config import settings
+
 # ---------------------------------------------------------------------
 #  Model & labels
 # ---------------------------------------------------------------------
-_MODEL = load_model("ravdess_final_model.h5")
+_MODEL = load_model(settings.model_path("ravdess_final_model.h5"))
 _LABELS: List[str] = [
     "Angry", "Disgust", "Fear", "Happy",
     "Neutral", "Sad", "Surprise", "Calm",

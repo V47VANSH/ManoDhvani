@@ -1,7 +1,7 @@
 [project]
 name = "manodhvani"
-version = "0.1.0"
-description = "Add your description here"
+version = "0.2.0"
+description = "Turns emergency call audio into a structured incident report: speaker diarization, per-speaker emotion, background event detection, transcription and LLM urgency classification."
 readme = "README.md"
 requires-python = "==3.10.11"
 dependencies = [
@@ -39,3 +39,6 @@ dependencies = [
     "pip>=25.1.1",
     "deepgram-sdk>=4.3.1",
 ]
+
+[project.urls]
+Repository = "https://github.com/V47VANSH/ManoDhvani"

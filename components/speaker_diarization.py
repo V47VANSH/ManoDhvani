@@ -19,21 +19,19 @@ from sklearn.cluster import AgglomerativeClustering
 from pyannote.audio import Pipeline, Model
 from pyannote.audio.core.inference import Inference
 from pyannote.core import Annotation, Segment
-from dotenv import load_dotenv
 import streamlit as st
+
+from config import settings
 
 # ─────────────────────────────────────────────────────────────
 # ENV + CACHED DIARIZATION PIPELINE
 # ─────────────────────────────────────────────────────────────
-load_dotenv()
-hf_token = os.getenv("hf_token")
-
 @st.cache_resource(show_spinner="🔈 Loading speaker-diarization model…")
 def _load_diar_pipe() -> Pipeline:
     try:
         pipe = Pipeline.from_pretrained(
-            "pyannote/speaker-diarization-3.1",
-            use_auth_token=hf_token,
+            settings.diarization_model,
+            use_auth_token=settings.require_hf_token(),
         )
     except Exception as e:
         raise RuntimeError(

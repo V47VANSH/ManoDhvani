@@ -4,6 +4,8 @@ from langchain_ollama.llms import OllamaLLM
 import json
 import re
 
+from config import settings
+
 # ---------------------------------------------------------------------------
 # Improved Prompt – return strict JSON with category, urgency, summary, details
 # ---------------------------------------------------------------------------
@@ -37,7 +39,8 @@ Text to analyze: {text}"""
 
 prompt = ChatPromptTemplate.from_template(template)
 model = OllamaLLM(
-    model="gemma3:4b",
+    model=settings.ollama_model,
+    base_url=settings.ollama_host,
     temperature=0.1,  # Lower temperature for more consistent JSON
     num_predict=500,  # Increased from 120 to allow full JSON response
     num_ctx=4096,

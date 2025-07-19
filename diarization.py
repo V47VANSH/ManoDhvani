@@ -4,14 +4,13 @@ import numpy as np
 if not hasattr(np, 'NAN'):
     np.NAN = np.nan
 
-from dotenv import load_dotenv
 from pyannote.audio import Pipeline
 import os, sys, json, torch
 import librosa
 import soundfile as sf
 import tempfile
 
-load_dotenv()  # Load environment variables from .env file
+from config import settings
 
 def run_diarization(audio_path: str, min_duration: float = 0.2, save_to_file: bool = True):
     """
@@ -26,14 +25,12 @@ def run_diarization(audio_path: str, min_duration: float = 0.2, save_to_file: bo
         list: List of speaker segments as dictionaries.
     """
 
-    hf_token = os.getenv("HF_TOKEN")  # Ensure your .env file has HF_TOKEN=
-    if not hf_token:
-        raise RuntimeError("HF_TOKEN env‑var not set. Set it in your .env file or pass it directly.")
+    hf_token = settings.require_hf_token()
 
     # Load pipeline and send to CUDA if available
     try:
         pipeline = Pipeline.from_pretrained(
-            "pyannote/speaker-diarization-3.1",
+            settings.diarization_model,
             use_auth_token=hf_token,
         )
     except Exception as e:

@@ -14,6 +14,8 @@ import speech_recognition as sr
 from pydub import AudioSegment
 from test_final import predict_emotion
 
+from config import settings
+
 recognizer = sr.Recognizer()
 # text = recognizer.recognize_google(audio)
 
@@ -23,7 +25,7 @@ _model = None
 def get_whisper_model():
     global _model
     if _model is None:
-        _model = whisper.load_model("base")
+        _model = whisper.load_model(settings.whisper_model)
     return _model
 
 # Audio stream config

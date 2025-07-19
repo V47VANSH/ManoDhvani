@@ -11,21 +11,18 @@ from datetime import datetime
 from pymongo import MongoClient
 from pydub import AudioSegment
 import gridfs
-from dotenv import load_dotenv
 import os
 from bson import ObjectId
 import base64
 import io
 import librosa
 
-load_dotenv(dotenv_path=".env.local")  # explicitly load from your file
+from config import settings
 
-mongo_uri = os.getenv("MONGO_URI")
-
-client = MongoClient(mongo_uri)
-db = client["emergency_calls"]
+client = MongoClient(settings.mongo_uri)
+db = client[settings.mongo_db]
 fs = gridfs.GridFS(db)
-collection = db["call_reports"]
+collection = db[settings.mongo_collection]
 
 # def process_Completed_audio_file(audio_file_path: str, call_sid: str = None):
 #     timestamp = datetime.now().strftime("%H-%M-%S / %d-%m-%y")
@@ -136,6 +133,7 @@ def convert_to_librosa(audio_segment: AudioSegment):
     buffer.seek(0)
     y, sr = librosa.load(buffer, sr=None)
     return y, sr
+
 def new_worker(audio_file_path: str, call_sid: str = None , from_no: str = None):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     name = f"{call_sid}-{timestamp}"

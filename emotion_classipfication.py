@@ -2,6 +2,8 @@ import numpy as np
 import librosa
 from tensorflow.keras.models import load_model
 
+from config import settings
+
 # Load your trained model
 def prediction_classification(y, sr):
     """
@@ -12,7 +14,7 @@ def prediction_classification(y, sr):
     Returns:
         top_emotion, confidence, emotion_probs
     """
-    model = load_model('ravdess_final_model.h5')
+    model = load_model(settings.model_path('ravdess_final_model.h5'))
 
     # ✅ Update: Emotion labels list must match output shape (8 classes here)
     emotion_labels = ['angry', 'disgust', 'fear', 'happy', 'neutral', 'sad', 'surprise', 'calm']
