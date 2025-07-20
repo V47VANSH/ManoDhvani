@@ -1,321 +1,214 @@
-# 🚨 Emergency Call Analyzer (ManoDhvani)
+# ManoDhvani — Emergency Call Analyzer
 
-[![Python](https://img.shields.io/badge/Python-3.12-blue.svg)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.104-green.svg)](https://fastapi.tiangolo.com)
-[![Next.js](https://img.shields.io/badge/Next.js-14-black.svg)](https://nextjs.org)
-[![MongoDB](https://img.shields.io/badge/MongoDB-7.0-green.svg)](https://mongodb.com)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+Turns a recording of an emergency call into a structured incident report. It separates the
+speakers, transcribes what was said, estimates the emotional state of each speaker segment,
+and asks a local LLM to assign an incident category, an urgency level and a summary. Reports
+are stored in MongoDB and reviewed from a Next.js dashboard.
 
-**AI-powered pipeline that transforms emergency call recordings/live calls into comprehensive incident reports with speaker identification, emotion analysis, background audio detection, and automated urgency type and level categorization.**
+The motivation is triage: a dispatcher listening to a queue of recorded calls has no way to
+tell which one is a cardiac arrest and which one is a noise complaint without playing both.
+The pipeline gives every call a category and an urgency level before anyone opens it.
 
-Built with **FastAPI** (Python) backend, **Next.js 14** frontend, and **MongoDB** for data persistence.
+---
 
-## 📋 Table of Contents
+## What it does
 
-- [Features](#-features)
-- [Architecture](#-architecture)
-- [Tech Stack](#-tech-stack)
-- [Quick Start](#-quick-start)
-- [API Documentation](#-api-documentation)
-- [Model Details](#-model-details)
-- [Screenshots](#-screenshots)
-- [Contributing](#-contributing)
+Given a `.wav` (or any format ffmpeg reads):
 
-## ✨ Features
+1. **Speaker diarization** — pyannote `speaker-diarization-3.1` splits the audio into
+   `(speaker, start, end)` segments.
+2. **Transcription** — Whisper transcribes the full call.
+3. **Emotion per segment** — each diarized segment is cut out and run through a Keras
+   CNN+BiLSTM trained on RAVDESS/CREMA-D. Segments longer than 10 s are split into 5 s
+   sub-chunks so a long turn does not collapse into one label.
+4. **Urgency classification** — the transcript, the emotion track and the speaker layout go
+   to Gemma 3 via Ollama, which returns JSON: `category`, `urgency`, `summary`.
+5. **Storage** — the report, the source audio, and rendered waveform/spectrogram images are
+   written to MongoDB (audio and images via GridFS).
 
-| Feature | Description | Technology |
-|---------|-------------|------------|
-| **🎙️ Speaker Diarization** | Separates multiple speakers with timestamps | PyAnnote 3.1 |
-| **😊 Emotion Detection** | Real-time emotion analysis per speaker chunk | Custom CNN + BiLSTM (RAVDESS) |
-| **🔊 Background Event Detection** | Identifies sirens, gunshots, alarms, crying | YAMNet (TensorFlow Hub) |
-| **🗣️ Speech-to-Text** | Multi-language transcription | Google Cloud Speech API |
-| **🏷️ Incident Classification** | Automated categorization and urgency scoring | Gemma-3 4B (Ollama) |
-| **📄 PDF Report Generation** | One-click comprehensive incident reports | WeasyPrint |
-| **💾 Data Persistence** | Secure storage of calls and analysis | MongoDB |
-| **🌐 Modern Web Interface** | Responsive upload and results dashboard | Next.js 14 + Tailwind CSS |
-
-## 🏗 Architecture
-
-```mermaid
-flowchart TB
-    subgraph "Frontend Layer"
-        UI[Next.js 14 Interface]
-        Upload[File Upload Component]
-        Results[Results Dashboard]
-        PDF[PDF Viewer]
-    end
-    
-    subgraph "API Layer"
-        FastAPI[FastAPI Backend]
-        UploadEP[Upload Endpoint]
-        ResultEP[Result Endpoint]
-        PDFEP[PDF Endpoint]
-    end
-    
-    subgraph "AI Processing Pipeline"
-        Diarization[PyAnnote 3.1<br/>Speaker Separation]
-        Emotion[Custom CNN+BiLSTM<br/>Emotion Analysis]
-        Events[YAMNet<br/>Audio Event Detection]
-        STT[Google Cloud STT<br/>Speech Recognition]
-        LLM[Gemma-3 4B<br/>Incident Classification]
-    end
-    
-    subgraph "Storage Layer"
-        MongoDB[(MongoDB<br/>Call Records)]
-        FileSystem[File System<br/>Audio & PDFs]
-    end
-    
-    UI --> Upload_EP
-    Upload_EP --> Diarization
-    Upload_EP --> Emotion
-    Upload_EP --> Events
-    Upload_EP --> STT
-    
-    Diarization --> LLM
-    Emotion --> LLM
-    Events --> LLM
-    STT --> LLM
-    
-    LLM --> MongoDB
-    LLM --> FileSystem
-    
-    Results --> Result_EP
-    PDF --> PDF_EP
-    
-    Result_EP --> MongoDB
-    PDF_EP --> FileSystem
+```
+audio ──► diarization ──┬─► per-segment emotion ──┐
+                        │                         ├─► Gemma 3 ──► category / urgency / summary
+                        └─► Whisper transcript ───┘                        │
+                                                                           ▼
+                                                    MongoDB (report + GridFS audio, plots)
+                                                                           │
+                                          Next.js dashboard ◄──────────────┘
 ```
 
-## 🛠 Tech Stack
+There are two front ends over the same pipeline:
 
-### Backend
-- **Framework**: FastAPI 0.104+
-- **Language**: Python 3.12, JavaScript, TypeScript
-- **AI/ML**: PyAnnote, TensorFlow, Custom Keras Models
-- **LLM**: Ollama (Gemma-3 4B)
-- **ASR**: Google Cloud Speech Recognition
-- **PDF**: WeasyPrint
-- **Database**: MongoDB
+- **`main.py`** — the FastAPI service. Handles file uploads, live browser recording over a
+  WebSocket, Twilio phone calls, and the report APIs the Next.js dashboard reads.
+- **`app.py`** — a Streamlit dashboard used for single-file analysis and for inspecting
+  intermediate output (waveform, spectrogram, per-segment emotion). This is where the
+  YAMNet background-sound detector runs.
 
-### Frontend
-- **Framework**: Next.js 14
-- **Language**: TypeScript
-- **Styling**: Tailwind CSS
-- **Components**: shadcn/ui
-- **State Management**: React Hooks
+---
 
-### Infrastructure
-- **Package Management**: npm
-- **Development**: Hot reload, TypeScript
+## Requirements
 
-## 🚀 Quick Start
+- Python 3.10.11 (pinned in `.python-version`; pyannote and the TensorFlow stack are the
+  constraint)
+- [uv](https://docs.astral.sh/uv/)
+- MongoDB, local or Atlas
+- [Ollama](https://ollama.com)
+- ffmpeg — `utils/setup_ffmpeg.py` downloads a local copy if it is not on `PATH`
+- A Hugging Face account, for the pyannote weights
 
-### Prerequisites
-
-- Python 3.12+
-- Node.js 18+
-- MongoDB (local or Atlas)
-- Ollama installed
-- Google Cloud Speech API credentials
-
-### 1. Clone Repository
+## Setup
 
 ```bash
 git clone https://github.com/V47VANSH/ManoDhvani.git
 cd ManoDhvani
-```
-
-### 2. Backend Setup
-
-```bash
-
-# Install dependencies
-pip install uv
 uv sync
-
-# Environment variables
-cp .env.example .env
-# Edit .env with your configurations:
-# HF_TOKEN=your_huggingface_token
-# GOOGLE_APPLICATION_CREDENTIALS=path/to/credentials.json
-# MONGODB_URI=mongodb://localhost:27017/manodhvani
 ```
 
-### 3. Start Ollama with Gemma
+Configure the environment:
 
 ```bash
-# Install and start Ollama (if not already installed)
-curl -fsSL https://ollama.ai/install.sh | sh
-
-# Pull Gemma-3 4B model
-ollama pull gemma3:4b
-
+cp .env.example .env
 ```
 
-### 4. Start Backend Server
+`HF_TOKEN` is the only value you must fill in. Create a token at
+[huggingface.co/settings/tokens](https://huggingface.co/settings/tokens), then open
+[pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1)
+and [pyannote/segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) and accept
+the conditions on both — the download fails silently-ish without that. Everything else in
+`.env.example` has a working default; `MONGO_URI` only needs changing if Mongo is not on
+`localhost:27017`. Per-machine overrides can go in `.env.local`, which is read after `.env`.
+
+Pull the LLM:
+
+```bash
+ollama pull gemma3:4b
+```
+
+Put the emotion weights in place:
+
+```bash
+uv run python scripts/setup_models.py
+```
+
+The `.h5` files are not in the repository. If you do not have them, the script prints where
+they came from — `archive/notebooks/emotion-model-training.ipynb` regenerates them from
+RAVDESS and CREMA-D. Everything except the emotion stage runs without them.
+
+## Running
+
+Backend:
 
 ```bash
 uv run uvicorn main:app --reload --port 8000
 ```
 
-Backend will be available at `http://localhost:8000`
-
-### 5. Frontend Setup
+Frontend:
 
 ```bash
-cd ../frontend-next
-
-# Install dependencies
-npm i
-
-# Start development server
-npm run dev
+cd frontend-next
+npm install
+npm run dev              # http://localhost:3000
 ```
 
-Frontend will be available at `http://localhost:3000`
+Streamlit dashboard, if you want the per-segment view:
 
-### 6. Upload/Live record Your First Emergency Call
+```bash
+uv run streamlit run app.py
+```
 
-1. Navigate to `http://localhost:3000`
-2. Upload a `.wav` audio file or start live recording, when finished press upload/analyze, stop recording (if live)
-3. Wait for processing (1-3 minutes depending on file size)
-4. View results and download PDF report
+Upload a call from the dashboard, or straight to the API:
 
+```bash
+curl -F "file=@call.wav" http://localhost:8000/upload-audio
+```
 
-## 📚 API Documentation
+Processing takes roughly 1–3 minutes for a few minutes of audio on CPU; diarization
+dominates. It is much faster with CUDA — both the diarization pipeline and Whisper move to
+the GPU automatically when `torch.cuda.is_available()`.
 
-### Endpoints
+---
 
-| Method | Endpoint | Description | Request | Response |
-|--------|----------|-------------|---------|----------|
-| `POST` | `/upload` | Upload audio file for analysis | `multipart/form-data` | `{"call_id": "uuid"}` |
-| `GET` | `/result/{call_id}` | Get analysis results | - | Complete analysis JSON |
-| `GET` | `/report/pdf/{call_id}` | Download PDF report | - | PDF file stream |
-| `GET` | `/health` | Health check | - | `{"status": "healthy"}` |
+## API
 
-### Sample Response (`/result/{call_id}`)
+| Method | Path | Purpose |
+|--------|------|---------|
+| `POST` | `/upload-audio` | Upload a recording, run the full pipeline, return the stored report |
+| `GET` | `/api/call-reports` | All reports, summary fields only |
+| `GET` | `/api/call-reports/urgent` | Reports whose urgency is critical or high |
+| `GET` | `/api/call-reports/pending` | Reports not yet marked attended |
+| `GET` | `/api/call-reports/sorted` | Reports ordered by urgency, then recency |
+| `GET` | `/api/call-reports/{call_sid}/full` | One report, including audio and plot images as base64 |
+| `GET` | `/api/live-calls` | Calls currently in progress |
+| `GET` | `/api/live-calls/{call_sid}` | State of one in-progress call |
+| `WS` | `/ws/live-recording` | Browser microphone stream, transcribed and classified per chunk |
+| `WS` | `/ws/live-calls` | Push updates for in-progress calls to the dashboard |
+| `WS` | `/websocket/call/{call_sid}` | Twilio Media Stream audio for one call |
+| `GET/POST` | `/voice`, `/webhook/voice` | Twilio call webhooks (TwiML) |
+| `GET` | `/health` | Liveness check |
+
+A stored report looks like:
 
 ```json
 {
-  "call_id": "550e8400-e29b-41d4-a716-446655440000",
-  "timestamp": "2024-01-15T10:30:00Z",
-  "diarization": {
-    "speakers": ["SPEAKER_00", "SPEAKER_01"],
-    "segments": [
-      {
-        "speaker": "SPEAKER_00",
-        "start": 0.0,
-        "end": 3.5,
-        "text": "Hello, this is emergency services"
-      }
-    ]
-  },
-  "emotions": {
-    "SPEAKER_00": [
-      {
-        "start": 0.0,
-        "end": 3.5,
-        "emotion": "Neutral",
-        "confidence": 0.85
-      }
-    ]
-  },
-  "audio_events": [
-    {
-      "event": "siren",
-      "confidence": 0.92,
-      "timestamp": 15.3
-    }
-  ],
-  "incident_classification": {
-    "category": "Medical Emergency",
-    "urgency": "HIGH",
-    "summary": "Cardiac arrest reported with ambulance dispatched",
-    "details": "Caller reports unresponsive person, CPR in progress, at the location : xyz"
-  }
+  "call_sid": "UploadedAudio-call.wav-2025-07-19 22:14:03",
+  "timestamp": "2025-07-19 22:14:03",
+  "transcript": "there's been an accident on the highway, someone is not breathing",
+  "audio_data": [{ "SPEAKER_00": { "emotion": "fear", "confidence": 0.81, "start": 0.0, "end": 4.2 } }],
+  "Major emotion": "fear",
+  "emotion_probs": { "fear": 0.81, "sad": 0.09, "neutral": 0.05 },
+  "category": "medical",
+  "urgency": "critical",
+  "summery": "Caller reports a highway collision with an unresponsive victim.",
+  "status": "pending",
+  "attended_by": null,
+  "audio": "6856a9aa54f06190bb70978b",
+  "waveform": "6856a9aa54f06190bb70978d",
+  "spectrogram": "6856a9aa54f06190bb70978f"
 }
 ```
 
-## 🧠 Model Details
+`audio`, `waveform` and `spectrogram` are GridFS ids; `/api/call-reports/{call_sid}/full`
+resolves them to base64. PDF export is done client-side in the dashboard with jsPDF.
 
-### Emotion Detection Model
+---
 
-- **Architecture**: CNN + BiLSTM
-- **Input**: MFCC features (130 x 120)
-- **Output Classes**: Angry, Disgust, Fear, Happy, Neutral, Sad, Surprise, Calm
-- **Performance**: 85% macro-F1 on RAVDESS dataset
-- **File**: `models/ravdess_final_model.h5`
+## Layout
 
-### Background Event Detection
+| Path | |
+|------|---|
+| `main.py` | FastAPI service: uploads, Twilio, live WebSockets, report APIs |
+| `app.py` | Streamlit analysis dashboard |
+| `config.py` | All environment variables, model names and paths |
+| `Final_audio_worker.py` | Batch pipeline for a completed recording; writes the report |
+| `Liveworker.py` | Per-chunk pipeline for live audio |
+| `diarization.py` | pyannote wrapper used by the batch pipeline |
+| `whisper_transcriber.py` | Whisper wrapper and audio→array conversion |
+| `emotion_classipfication.py`, `test_final.py` | The two Keras emotion models |
+| `lang.py` | Gemma prompt and JSON parsing for category/urgency/summary |
+| `components/` | Streamlit-side units: emotion, diarization, YAMNet background sounds, urgency |
+| `utils/` | ffmpeg bootstrap, audio slicing |
+| `NLP/`, `keywords/` | Transcript analysis and the emergency keyword lexicon |
+| `scripts/setup_models.py` | Puts the `.h5` weights in `models/` |
+| `frontend-next/` | Next.js 14 dashboard |
+| `archive/` | Earlier experiments, prototypes and training notebooks — nothing imports these |
 
-- **Model**: YAMNet (pre-trained on AudioSet)
-- **Events Detected**: 
-  - Emergency sounds: siren, gunshot, explosion, alarm
-  - Human sounds: crying, screaming, shouting
-  - Environmental: fire, breaking glass, car crash
+## Models
 
-### LLM Classification Prompt
+| Stage | Model |
+|-------|-------|
+| Diarization | `pyannote/speaker-diarization-3.1`, with embedding-based post-clustering in `components/speaker_diarization.py` to merge over-segmented speakers |
+| Transcription | Whisper, size set by `WHISPER_MODEL` (default `base`) |
+| Emotion | CNN+BiLSTM on 130×120 MFCCs. `ravdess_final_model.h5` predicts 8 classes (angry, disgust, fear, happy, neutral, sad, surprise, calm); `ravdess_cremad_focal_bilstm.h5` is the later 6-class model trained with focal loss on RAVDESS + CREMA-D |
+| Background sounds | YAMNet from TF Hub, mapped through `components/yamnet_class_map.csv` |
+| Classification | Gemma 3 4B via Ollama, prompted for strict JSON |
 
-The Gemma-3 4B model uses a structured prompt that:
+## Known gaps
 
-1. **Analyzes** transcript content for emergency keywords
-2. **Considers** emotional state progression
-3. **Factors** background audio events
-4. **Applies** urgency escalation rules:
-   - High-confidence emergency sounds (≥0.7) → HIGH urgency
-   - Sustained fear/panic emotions (≥2s) → MEDIUM+ urgency  
-   - Explicit distress keywords → Immediate escalation
-
-## 📸 Screenshots
-
-### Upload Interface
-![Upload Interface](assets/upload-interface.png)
-
-### Analysis Results
-![Analysis](assets/websiteHome.jpg)
-
-### PDF Report Sample
-![PDF Report](assets/pdf-report-sample.png)
-
-## 🤝 Contributing
-
-We welcome contributions! Please follow these steps:
-
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feature/amazing-feature`)
-3. **Commit** your changes (`git commit -m 'Add amazing feature'`)
-4. **Push** to the branch (`git push origin feature/amazing-feature`)
-5. **Open** a Pull Request
-
-### Development Guidelines
-
-- Run `black` and `ruff` for Python code formatting
-- Use `prettier` for frontend code formatting
-- Write tests for new features
-- Update documentation as needed
-- Follow conventional commit messages
-
-### Setting up Development Environment
-
-```bash
-# Backend linting
-cd ManoDhvani
-uv run main.py
-
-# Frontend linting  
-cd frontend-next
-npm run i && npm run dev
-```
-
-## 🙏 Acknowledgments
-
-- **PyAnnote** team for speaker diarization
-- **Google Cloud** for Speech-to-Text API
-- **TensorFlow Hub** for YAMNet model
-- **Ollama** for local LLM inference
-- **RAVDESS** dataset for emotion model training
-
-
-<div align="center">
-  <strong>Built with ❤️ for emergency responders worldwide</strong>
-</div>
+- Background-sound detection is wired into the Streamlit app only. `new_worker()` in
+  `Final_audio_worker.py` still writes a placeholder `events` field, so YAMNet output does
+  not reach the LLM prompt or the stored report.
+- Diarization is the slowest stage by a wide margin and runs synchronously inside the upload
+  request, so a large file will hold the connection open.
+- Emotion labels differ between the two `.h5` models (8 classes vs 6), and which one is used
+  depends on the code path.
+- The transcript is stored once for the whole call rather than per speaker segment.
