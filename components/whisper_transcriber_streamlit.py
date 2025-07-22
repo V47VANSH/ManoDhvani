@@ -10,14 +10,24 @@ import torch
 import whisper
 from utils.setup_ffmpeg import ensure_ffmpeg
 
+from config import settings
+
 # Ensure ffmpeg is set up for audio format conversion
 ensure_ffmpeg()
 
 # Use GPU if available
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
-# Load Whisper large model (best accuracy)
-MODEL = whisper.load_model("large-v3", device=DEVICE)
+# Size comes from WHISPER_MODEL. This dashboard was pinned to large-v3 for
+# accuracy on Hindi and Punjabi; set WHISPER_MODEL=large-v3 to keep that.
+_MODEL = None
+
+
+def _get_model():
+    global _MODEL
+    if _MODEL is None:
+        _MODEL = whisper.load_model(settings.whisper_model, device=DEVICE)
+    return _MODEL
 
 
 def transcribe_audio_file(audio_path: str, *, translate: bool = False) -> str:
@@ -38,7 +48,7 @@ def transcribe_audio_file(audio_path: str, *, translate: bool = False) -> str:
         Transcribed text in the spoken language's script.
     """
     try:
-        result = MODEL.transcribe(
+        result = _get_model().transcribe(
             audio_path,
             task="translate" if translate else "transcribe",
             fp16=(DEVICE == "cuda"),

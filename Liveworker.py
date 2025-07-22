@@ -1,4 +1,3 @@
-import whisper
 import pyaudio
 from whisper_transcriber import transcribe_audio
 from whisper_transcriber import convert_audio_to_array
@@ -14,19 +13,12 @@ import speech_recognition as sr
 from pydub import AudioSegment
 from test_final import predict_emotion
 
-from config import settings
 
 recognizer = sr.Recognizer()
 # text = recognizer.recognize_google(audio)
 
-# Load Whisper model (only when needed)
-_model = None
-
-def get_whisper_model():
-    global _model
-    if _model is None:
-        _model = whisper.load_model(settings.whisper_model)
-    return _model
+# Shared with the batch pipeline so both paths load one model, one time.
+from whisper_transcriber import get_whisper_model
 
 # Audio stream config
 CHUNK = 4096  # Number of audio frames per buffer
@@ -68,10 +60,9 @@ def start_live_recording():
                     wf.setframerate(RATE)
                     wf.writeframes(b''.join(frames))
 
-                # Transcribe audio
-                # model = get_whisper_model()
-                # transcripted_text = model.transcribe(temp_file)
-                transcripted_text = transcribe_audio(temp_file_path)
+                # Transcribe audio. Whisper reads a path directly, so no need to
+                # round-trip the chunk back through librosa here.
+                transcripted_text = get_whisper_model().transcribe(temp_file_path)["text"].strip()
                 print("📝 Transcript:", transcripted_text)
                 
                 # Convert frames to audio bytes for emotion classification
@@ -82,9 +73,9 @@ def start_live_recording():
                 
             finally:
                 # Clean up temp file
-                if temp_file and os.path.exists(temp_file):
+                if temp_file_path and os.path.exists(temp_file_path):
                     try:
-                        os.unlink(temp_file)
+                        os.unlink(temp_file_path)
                     except (PermissionError, OSError):
                         pass
 
@@ -96,7 +87,7 @@ def start_live_recording():
         p.terminate()
         # Transcribe
         model = get_whisper_model()
-        transcripted_text = model.transcribe(temp_file)
+        transcripted_text = model.transcribe(temp_file_path)
 
         # Emotion analysis
         audio_bytes = b''.join(frames)

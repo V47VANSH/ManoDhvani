@@ -2,16 +2,30 @@ import whisper
 from utils.setup_ffmpeg import ensure_ffmpeg
 import librosa
 import numpy as np
-import speech_recognition as speech_rec
-recognizer = speech_rec.Recognizer()
-import tempfile
-from pydub import AudioSegment
-import os
-import soundfile as sf
+import torch
+
+from config import settings
 
 ensure_ffmpeg()
 
-# model = whisper.load_model("large")
+# Whisper wants 16 kHz mono float32; it resamples internally otherwise.
+WHISPER_SAMPLE_RATE = 16000
+
+_model = None
+
+
+def get_whisper_model():
+    """Load the Whisper model once, on first use.
+
+    Loading at import time would cost a few hundred MB and several seconds in
+    every process that touches this module, including the Streamlit reruns.
+    """
+    global _model
+    if _model is None:
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        print(f"Loading Whisper '{settings.whisper_model}' on {device}")
+        _model = whisper.load_model(settings.whisper_model, device=device)
+    return _model
 def load_raw_pcm_fast(filepath, sample_rate=16000, dtype=np.int16, channels=1, normalize=True):
     # Load raw PCM data
     raw_data = np.fromfile(filepath, dtype=dtype)
@@ -44,46 +58,41 @@ def convert_audio_to_array(audio_path):
         print(f"Error loading audio file: {e}")
         return None, None
 
-def transcribe_audio(y, sr):
+def transcribe_audio(y, sr, language=None):
     """
-    Transcribe audio from numpy array data
+    Transcribe audio from numpy array data with local Whisper.
     Args:
         y: audio data as numpy array
         sr: sample rate
+        language: ISO code to force, or None to let Whisper detect it
     Returns:
         transcript text as string
     """
+    if y is None or len(y) == 0:
+        return ""
+
     try:
-        # Create temporary wav file from audio data
-        tmp_wav = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-        tmp_wav_path = tmp_wav.name
-        tmp_wav.close()
-        
-        # Write audio data to temporary file using soundfile (librosa.output.write_wav is deprecated)
-        sf.write(tmp_wav_path, y, sr)
-        
-        # Use speech recognition on the temporary file
-        with speech_rec.AudioFile(tmp_wav_path) as source:
-            audio_data = recognizer.record(source)
-        
-        try:
-            transcript_text = recognizer.recognize_google(audio_data)
-        except speech_rec.UnknownValueError:
-            print("Google Speech Recognition could not understand audio")
-            transcript_text = ""
-        except speech_rec.RequestError as e:
-            print(f"Could not request results from Google Speech Recognition service; {e}")
-            transcript_text = ""
-        
-        return transcript_text.strip()
-        
+        audio = np.asarray(y, dtype=np.float32)
+
+        # Mix down to mono — Whisper takes a 1-D waveform.
+        if audio.ndim > 1:
+            audio = audio.mean(axis=0 if audio.shape[0] < audio.shape[1] else 1)
+
+        if sr != WHISPER_SAMPLE_RATE:
+            audio = librosa.resample(audio, orig_sr=sr, target_sr=WHISPER_SAMPLE_RATE)
+
+        # A diarized segment can be a fraction of a second; Whisper pads to 30 s
+        # anyway, but anything below one frame is not worth a forward pass.
+        if len(audio) < WHISPER_SAMPLE_RATE // 10:
+            return ""
+
+        result = get_whisper_model().transcribe(
+            audio,
+            language=language,
+            fp16=torch.cuda.is_available(),
+        )
+        return result["text"].strip()
+
     except Exception as e:
         print(f"Transcription error: {e}")
         return ""
-    finally:
-        # Clean up temporary file
-        if 'tmp_wav_path' in locals() and os.path.exists(tmp_wav_path):
-            try: 
-                os.unlink(tmp_wav_path)
-            except: 
-                pass
