@@ -31,7 +31,6 @@ dependencies = [
     "pyaudio>=0.2.14",
     "python-multipart>=0.0.20",
     "speechrecognition>=3.14.3",
-    "pywhatkit>=5.4",
     "pymongo>=4.13.1",
     "dotenv>=0.9.9",
     "pyannote-audio>=3.3.2",

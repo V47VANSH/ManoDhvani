@@ -1,6 +1,6 @@
 from fastapi import FastAPI, Request, WebSocket, HTTPException
 from fastapi import FastAPI, Request, WebSocket, HTTPException, File, UploadFile
-from fastapi.responses import Response, PlainTextResponse, JSONResponse  # add JSONResponse
+from fastapi.responses import Response, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 import asyncio
@@ -94,24 +94,6 @@ async def voice(request: Request):
     resp.say("Hello world!")
     
     return Response(content=str(resp), media_type="application/xml")
-
-####################################################################################
-####################################################################################
-
-# Your secret verify token (same as set in Meta dashboard)
-
-VERIFY_TOKEN = "Manodhvani-Whatsapp-Webhook-Verify-Token"
-@app.get("/whatsapp")
-async def verify_webhook(hub_mode: str = None, hub_verify_token: str = None, hub_challenge: str = None):
-    if hub_mode == "subscribe" and hub_verify_token == VERIFY_TOKEN:
-        return PlainTextResponse(content=hub_challenge, status_code=200)
-    return PlainTextResponse(content="Verification failed", status_code=403)
-
-@app.post("/whatsapp")
-async def receive_event(request: Request):
-    data = await request.json()
-    print("Received WhatsApp webhook event:", data)
-    return {"status": "EVENT_RECEIVED"}
 
 ####################################################################################
 ####################################################################################
