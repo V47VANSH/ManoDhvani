@@ -11,7 +11,7 @@ import logging
 from pydantic import BaseModel
 import os
 from twilio.rest import Client
-from twilio.twiml.voice_response import VoiceResponse, Connect, Stream
+from twilio.twiml.voice_response import VoiceResponse, Start
 from Final_audio_worker import process_Completed_audio_file
 from Final_audio_worker import new_worker
 from Final_audio_worker import fetch_from_gridfs
@@ -82,18 +82,7 @@ live_calls: Dict[str, dict] = {}
 ####################################################################################
 ####################################################################################
 
-# Twilio webhook endpoints
-
-@app.api_route("/voice", methods=["GET", "POST"])
-async def voice(request: Request):
-    """Respond to incoming phone calls with a 'Hello world' message"""
-    # Start our TwiML response
-    resp = VoiceResponse()
-    
-    # Read a message aloud to the caller
-    resp.say("Hello world!")
-    
-    return Response(content=str(resp), media_type="application/xml")
+# Twilio webhook endpoints. The real handler is /webhook/voice below.
 
 ####################################################################################
 ####################################################################################
@@ -340,28 +329,17 @@ async def handle_incoming_call(request: Request):
         # Greeting message
         response.say("Emergency services connected. Please describe your situation clearly.", voice="alice")
         
-        # Set up media stream for real-time audio processing
-        connect = Connect()
-        # Update to use localhost for development
-        stream = Stream(url=f"ws://localhost:8000/websocket/call/{call_sid}")
-        connect.append(stream)
-        response.append(connect)
-        
-        # Also start recording for backup
-        # response.record(
-        #     timeout=300,  # 5 minutes max
-        #     finish_on_key="#",
-        #     # action=f"/webhook/recording/{call_sid}",
-        #     # recording_status_callback=f"/webhook/recording-status/{call_sid}",
-        #     transcribe=True,
-        #     # transcribe_callback=f"/webhook/transcription/{call_sid}"
-        # )
-        response.record(
-            timeout=8
-        )
+        # Set up media stream for real-time audio processing. <Start><Stream>
+        # forks the audio and lets the call continue; <Connect><Stream> would
+        # hand the call over to the socket and end it as soon as we disconnect.
+        start = Start()
+        start.stream(url=settings.media_stream_url(call_sid))
+        response.append(start)
 
-    # End the call with <Hangup>
-        response.hangup()
+        # Keep the line open while the caller talks. Without this the TwiML
+        # ends immediately, Twilio hangs up, and the stream we just started
+        # closes after a fraction of a second.
+        response.pause(length=600)
 
         logger.info(str(response))
         

@@ -59,6 +59,10 @@ class Settings:
     twilio_account_sid: str | None = field(default_factory=lambda: _env("TWILIO_ACCOUNT_SID"))
     twilio_auth_token: str | None = field(default_factory=lambda: _env("TWILIO_AUTH_TOKEN"))
     twilio_phone_number: str | None = field(default_factory=lambda: _env("TWILIO_PHONE_NUMBER"))
+    # Public https:// origin Twilio can reach — an ngrok/Cloudflare tunnel in
+    # development. Twilio dials the Media Stream from its own network, so a
+    # localhost URL in the TwiML silently never connects.
+    public_base_url: str | None = field(default_factory=lambda: _env("PUBLIC_BASE_URL"))
 
     # Models
     whisper_model: str = field(default_factory=lambda: _env("WHISPER_MODEL", default="base"))
@@ -94,6 +98,19 @@ class Settings:
             f"{filename} not found in {self.models_dir} or {ROOT}. "
             "Run: python scripts/setup_models.py"
         )
+
+    def media_stream_url(self, call_sid: str) -> str:
+        """wss:// URL Twilio should stream this call's audio to."""
+        if not self.public_base_url:
+            raise ConfigError(
+                "PUBLIC_BASE_URL is not set. Twilio dials the Media Stream from its "
+                "own network and cannot reach localhost. Expose the API with a tunnel "
+                "(e.g. `ngrok http 8000`) and set PUBLIC_BASE_URL to the https:// URL."
+            )
+        base = self.public_base_url.rstrip("/")
+        scheme = "wss" if base.startswith("https://") else "ws"
+        host = base.split("://", 1)[-1]
+        return f"{scheme}://{host}/websocket/call/{call_sid}"
 
     def require_hf_token(self) -> str:
         if not self.hf_token:
