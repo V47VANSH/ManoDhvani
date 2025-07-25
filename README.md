@@ -17,7 +17,9 @@ Given a `.wav` (or any format ffmpeg reads):
 
 1. **Speaker diarization** — pyannote `speaker-diarization-3.1` splits the audio into
    `(speaker, start, end)` segments.
-2. **Transcription** — Whisper transcribes the full call.
+2. **Transcription** — local Whisper transcribes the full call. Language is
+   auto-detected rather than forced to English, so Hindi and Punjabi calls come
+   back in their own script. Nothing is sent to a transcription API.
 3. **Emotion per segment** — each diarized segment is cut out and run through a Keras
    CNN+BiLSTM trained on RAVDESS/CREMA-D. Segments longer than 10 s are split into 5 s
    sub-chunks so a long turn does not collapse into one label.
@@ -43,6 +45,8 @@ There are two front ends over the same pipeline:
 - **`app.py`** — a Streamlit dashboard used for single-file analysis and for inspecting
   intermediate output (waveform, spectrogram, per-segment emotion). This is where the
   YAMNet background-sound detector runs.
+
+Both share one Whisper model, loaded on first use and sized by `WHISPER_MODEL`.
 
 ---
 
@@ -94,6 +98,20 @@ The `.h5` files are not in the repository. If you do not have them, the script p
 they came from — `archive/notebooks/emotion-model-training.ipynb` regenerates them from
 RAVDESS and CREMA-D. Everything except the emotion stage runs without them.
 
+### Phone calls (optional)
+
+Skip this unless you want Twilio to route real calls into the pipeline. Twilio
+connects to the media stream from its own network, so the API has to be reachable
+from the internet:
+
+```bash
+ngrok http 8000
+```
+
+Put the https URL it prints in `PUBLIC_BASE_URL`, then point your Twilio number's
+voice webhook at `<that URL>/webhook/voice`. Without `PUBLIC_BASE_URL` the webhook
+refuses to answer with TwiML it knows cannot connect.
+
 ## Running
 
 Backend:
@@ -134,7 +152,7 @@ the GPU automatically when `torch.cuda.is_available()`.
 |--------|------|---------|
 | `POST` | `/upload-audio` | Upload a recording, run the full pipeline, return the stored report |
 | `GET` | `/api/call-reports` | All reports, summary fields only |
-| `GET` | `/api/call-reports/urgent` | Reports whose urgency is critical or high |
+| `GET` | `/api/call-reports/urgent` | Reports whose urgency is exactly `urgent` |
 | `GET` | `/api/call-reports/pending` | Reports not yet marked attended |
 | `GET` | `/api/call-reports/sorted` | Reports ordered by urgency, then recency |
 | `GET` | `/api/call-reports/{call_sid}/full` | One report, including audio and plot images as base64 |
@@ -143,7 +161,7 @@ the GPU automatically when `torch.cuda.is_available()`.
 | `WS` | `/ws/live-recording` | Browser microphone stream, transcribed and classified per chunk |
 | `WS` | `/ws/live-calls` | Push updates for in-progress calls to the dashboard |
 | `WS` | `/websocket/call/{call_sid}` | Twilio Media Stream audio for one call |
-| `GET/POST` | `/voice`, `/webhook/voice` | Twilio call webhooks (TwiML) |
+| `POST` | `/webhook/voice` | Twilio incoming-call webhook; answers with TwiML that forks the audio to the media-stream socket |
 | `GET` | `/health` | Liveness check |
 
 A stored report looks like:
@@ -197,7 +215,7 @@ resolves them to base64. PDF export is done client-side in the dashboard with js
 | Stage | Model |
 |-------|-------|
 | Diarization | `pyannote/speaker-diarization-3.1`, with embedding-based post-clustering in `components/speaker_diarization.py` to merge over-segmented speakers |
-| Transcription | Whisper, size set by `WHISPER_MODEL` (default `base`) |
+| Transcription | Whisper, run locally, size set by `WHISPER_MODEL` (default `base`; `large-v3` is what the Hindi/Punjabi work used) |
 | Emotion | CNN+BiLSTM on 130×120 MFCCs. `ravdess_final_model.h5` predicts 8 classes (angry, disgust, fear, happy, neutral, sad, surprise, calm); `ravdess_cremad_focal_bilstm.h5` is the later 6-class model trained with focal loss on RAVDESS + CREMA-D |
 | Background sounds | YAMNet from TF Hub, mapped through `components/yamnet_class_map.csv` |
 | Classification | Gemma 3 4B via Ollama, prompted for strict JSON |
@@ -211,4 +229,13 @@ resolves them to base64. PDF export is done client-side in the dashboard with js
   request, so a large file will hold the connection open.
 - Emotion labels differ between the two `.h5` models (8 classes vs 6), and which one is used
   depends on the code path.
+- The two workers write two different report schemas into the same collection:
+  `process_Completed_audio_file()` stores a single `confidence`, `new_worker()` stores
+  per-segment `audio_data` and `events`. That is why reading a report needs so many
+  defensive `.get()` calls, and why `/api/call-reports/urgent` matches the literal
+  string `urgent` — the urgency vocabulary is whatever the LLM returned that run.
 - The transcript is stored once for the whole call rather than per speaker segment.
+- There is no alerting. Reports land in MongoDB and wait for someone to open the
+  dashboard; an urgent call does not page anybody.
+- `/upload-audio` is synchronous. A job queue would be the honest fix for both this
+  and the diarization blocking above.
