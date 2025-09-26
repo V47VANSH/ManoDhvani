@@ -1,16 +1,17 @@
-import streamlit as st
+import io
+
 import librosa
 import librosa.display
 import matplotlib.pyplot as plt
 import numpy as np
-import io
 import soundfile as sf
+import streamlit as st
 
 
 def visualise_audio(audio_bytes):
     # Load audio from bytes
     audio_data, sr = sf.read(io.BytesIO(audio_bytes))
-    
+
     # If stereo, convert to mono
     if audio_data.ndim > 1:
         audio_data = np.mean(audio_data, axis=1)
@@ -29,6 +30,8 @@ def visualise_audio(audio_bytes):
     X_db = librosa.amplitude_to_db(np.abs(X))
 
     fig_spec, ax_spec = plt.subplots(figsize=(10, 3))
-    img = librosa.display.specshow(X_db, sr=sr, x_axis='time', y_axis='hz', ax=ax_spec, cmap='magma')
+    img = librosa.display.specshow(
+        X_db, sr=sr, x_axis="time", y_axis="hz", ax=ax_spec, cmap="magma"
+    )
     fig_spec.colorbar(img, ax=ax_spec, format="%+2.0f dB")
     st.pyplot(fig_spec)

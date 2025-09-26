@@ -1,8 +1,10 @@
+import base64
+import datetime
+import os
+
 import streamlit as st
 import streamlit.components.v1 as components
-import os
-import datetime
-import base64
+
 # from Liveworker import record_fixed_duration
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -13,9 +15,9 @@ st_audiorec = components.declare_component("st_audiorec", path=build_dir)
 def audio_input_section():
     st.sidebar.markdown("### 🎙 Upload or Record Audio")
 
-    if 'audio_data_received' not in st.session_state:
+    if "audio_data_received" not in st.session_state:
         st.session_state.audio_data_received = None
-    if 'processed_recordings' not in st.session_state:
+    if "processed_recordings" not in st.session_state:
         st.session_state.processed_recordings = set()
 
     uploaded_file = st.sidebar.file_uploader("Upload a .wav file", type=["wav"])
@@ -56,12 +58,11 @@ def audio_input_section():
                     st.session_state.audio_data_received = {
                         "filename": filename,
                         "audio_bytes": audio_bytes,
-                        "id": audio_id
+                        "id": audio_id,
                     }
 
-
         except Exception as e:
-            st.sidebar.error(f"❌ Error processing recording: {str(e)}")
+            st.sidebar.error(f"❌ Error processing recording: {e!s}")
             return None, None
 
     # Return audio only when new recording is ready

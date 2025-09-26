@@ -5,7 +5,7 @@ Settings used to be read wherever they were needed, which meant three different
 bare filename from whatever the working directory happened to be. Import the
 module-level ``settings`` object instead:
 
-    from config import settings
+    from manodhvani.config import settings
 
     client = MongoClient(settings.mongo_uri)
 """
@@ -18,7 +18,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parent
+# src/manodhvani/config.py -> repository root. Only used to locate .env files
+# and bundled weights; nothing at runtime writes here.
+ROOT = Path(__file__).resolve().parents[2]
 
 # .env holds the shared defaults, .env.local overrides them per machine.
 load_dotenv(ROOT / ".env")
@@ -29,12 +31,24 @@ class ConfigError(RuntimeError):
     """A required setting is missing or a model file cannot be found."""
 
 
+def redact(uri: str) -> str:
+    """Strip the credentials out of a connection string.
+
+    Used wherever a URI might reach a log or a traceback.
+    """
+    if "@" not in uri:
+        return uri
+    scheme, _, rest = uri.partition("://")
+    _, _, host = rest.rpartition("@")
+    return f"{scheme}://***@{host}" if scheme else f"***@{host}"
+
+
 def _env(*names: str, default: str | None = None) -> str | None:
     """First non-blank value among ``names``.
 
     Several names are accepted per setting because the token was written as
-    ``hf_token`` in .env but read as ``HF_TOKEN`` in diarization.py, so neither
-    spelling can be dropped without breaking somebody's checkout.
+    ``hf_token`` in .env but read as ``HF_TOKEN`` in the diarization module, so
+    neither spelling can be dropped without breaking somebody's checkout.
     """
     for name in names:
         value = os.getenv(name)
@@ -43,11 +57,20 @@ def _env(*names: str, default: str | None = None) -> str | None:
     return default
 
 
-@dataclass(frozen=True)
+def _env_bool(name: str, *, default: bool = False) -> bool:
+    value = _env(name)
+    if value is None:
+        return default
+    return value.lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True, repr=False)
 class Settings:
     # Storage
     mongo_uri: str = field(
-        default_factory=lambda: _env("MONGO_URI", "MONGODB_URI", default="mongodb://localhost:27017")
+        default_factory=lambda: _env(
+            "MONGO_URI", "MONGODB_URI", default="mongodb://localhost:27017"
+        )
     )
     mongo_db: str = field(default_factory=lambda: _env("MONGO_DB", default="emergency_calls"))
     mongo_collection: str = field(
@@ -71,7 +94,12 @@ class Settings:
         default_factory=lambda: _env("OLLAMA_HOST", default="http://localhost:11434")
     )
     diarization_model: str = field(
-        default_factory=lambda: _env("DIARIZATION_MODEL", default="pyannote/speaker-diarization-3.1")
+        default_factory=lambda: _env(
+            "DIARIZATION_MODEL", default="pyannote/speaker-diarization-3.1"
+        )
+    )
+    embedding_model: str = field(
+        default_factory=lambda: _env("EMBEDDING_MODEL", default="pyannote/embedding")
     )
     yamnet_handle: str = field(
         default_factory=lambda: _env("YAMNET_HANDLE", default="https://tfhub.dev/google/yamnet/1")
@@ -81,6 +109,8 @@ class Settings:
     # API server
     api_host: str = field(default_factory=lambda: _env("API_HOST", default="0.0.0.0"))
     api_port: int = field(default_factory=lambda: int(_env("API_PORT", default="8000")))
+    api_reload: bool = field(default_factory=lambda: _env_bool("API_RELOAD"))
+    log_level: str = field(default_factory=lambda: _env("LOG_LEVEL", default="INFO"))
     cors_origins: tuple[str, ...] = field(
         default_factory=lambda: tuple(
             origin.strip()
@@ -88,6 +118,31 @@ class Settings:
             if origin.strip()
         )
     )
+    # Uploads are held in memory while ffmpeg/librosa read them, and the whole
+    # pipeline runs before the response returns. Without a ceiling a single
+    # large file can exhaust the container.
+    max_upload_bytes: int = field(
+        default_factory=lambda: int(_env("MAX_UPLOAD_MB", default="100")) * 1024 * 1024
+    )
+
+    # Fields whose value must never be printed. A default dataclass repr puts
+    # the whole object into any traceback that mentions it, which is how a
+    # MongoDB Atlas password ends up in a CI log.
+    _SECRET_FIELDS = (
+        "hf_token",
+        "twilio_auth_token",
+        "twilio_account_sid",
+        "mongo_uri",
+    )
+
+    def __repr__(self) -> str:
+        parts = []
+        for name in self.__dataclass_fields__:
+            value = getattr(self, name)
+            if name in self._SECRET_FIELDS and value:
+                value = redact(str(value)) if name == "mongo_uri" else "***"
+            parts.append(f"{name}={value!r}")
+        return f"Settings({', '.join(parts)})"
 
     def model_path(self, filename: str) -> Path:
         """Locate a weights file, falling back to the old repo-root location."""
@@ -96,7 +151,7 @@ class Settings:
                 return candidate
         raise ConfigError(
             f"{filename} not found in {self.models_dir} or {ROOT}. "
-            "Run: python scripts/setup_models.py"
+            "Run: uv run python -m manodhvani.scripts.setup_models"
         )
 
     def media_stream_url(self, call_sid: str) -> str:
