@@ -5,7 +5,7 @@ import AudioUpload from '@/components/AudioUpload';
 import EmotionAnalysis from '@/components/EmotionAnalysis';
 import TranscriptDisplay from '@/components/TranscriptDisplay';
 import UrgencyAnalysis from '@/components/UrgencyAnalysis';
-import { apiService } from '@/services/api';
+import { api, API_BASE_URL, WS_BASE_URL, type FullReport } from '@/services/api';
 
 interface LiveCall {
   call_sid: string;
@@ -14,15 +14,14 @@ interface LiveCall {
   transcript: string;
   emotion: string;
   confidence: number;
-  emotion_probs: any;
+  emotion_probs: Record<string, number>;
   status: string;
   last_update?: string;
   start_time: string;
 }
 
 export default function Home() {
-  const [audioFile, setAudioFile] = useState<File | null>(null);
-  const [analysisData, setAnalysisData] = useState<any>(null);
+  const [analysisData, setAnalysisData] = useState<FullReport | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
@@ -36,7 +35,7 @@ export default function Home() {
   useEffect(() => {
     const connectToLiveCalls = () => {
       try {
-        const ws = new WebSocket('ws://localhost:8000/ws/live-calls');
+        const ws = new WebSocket(`${WS_BASE_URL}/ws/live-calls`);
         wsRef.current = ws;
 
         ws.onopen = () => {
@@ -65,10 +64,14 @@ export default function Home() {
                 }
               });
               
-              // Update selected call if it's the same one
-              if (selectedCall?.call_sid === updatedCall.call_sid) {
-                setSelectedCall(prev => prev ? { ...prev, ...updatedCall } : null);
-              }
+              // Functional update, so this does not need selectedCall in the
+              // effect's dependencies — having it there tore down and rebuilt
+              // the socket every time the dispatcher clicked a different call.
+              setSelectedCall(prev =>
+                prev && prev.call_sid === updatedCall.call_sid
+                  ? { ...prev, ...updatedCall }
+                  : prev,
+              );
             } else if (message.type === 'connection_status') {
               console.log('Connection status:', message);
               if (message.status === 'connected') {
@@ -113,19 +116,18 @@ export default function Home() {
         wsRef.current.close(1000); // Normal closure
       }
     };
-  }, [selectedCall?.call_sid]);
+  }, []);
 
   const handleAudioUpload = async (file: File) => {
-    setAudioFile(file);
     setIsProcessing(true);
     setError(null);
     
     try {
-      const result = await apiService.analyzeAudio(file);
+      const result = await api.analyzeAudio(file);
       setAnalysisData(result);
-    } catch (error: any) {
-      console.error('Error processing audio:', error);
-      setError(error.message || 'Failed to process audio');
+    } catch (err) {
+      console.error('Error processing audio:', err);
+      setError(err instanceof Error ? err.message : 'Failed to process audio');
     } finally {
       setIsProcessing(false);
     }
@@ -153,7 +155,7 @@ export default function Home() {
         {/* Test Controls */}
         <div className="mt-4 flex space-x-2">
           <button
-            onClick={() => window.open('http://localhost:8000/health', '_blank')}
+            onClick={() => window.open(`${API_BASE_URL}/health`, '_blank')}
             className="inline-flex items-center px-3 py-2 border border-gray-300 text-sm leading-4 font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
           >
             🔍 Check Backend Status
@@ -176,7 +178,7 @@ export default function Home() {
                 Live Call Service Disconnected
               </h3>
               <div className="mt-2 text-sm text-yellow-700">
-                Make sure the backend server is running on localhost:8000. Connection will retry automatically.
+                Make sure the backend is reachable at {API_BASE_URL}. Connection will retry automatically.
               </div>
             </div>
           </div>
@@ -220,7 +222,7 @@ export default function Home() {
                 
                 {call.transcript && (
                   <div className="text-sm text-gray-600 line-clamp-2">
-                    "{call.transcript.slice(-100)}..."
+                    &ldquo;{call.transcript.slice(-100)}&rdquo;
                   </div>
                 )}
               </div>
@@ -268,15 +270,15 @@ export default function Home() {
             </>
           ) : analysisData && (
             <>
-              <EmotionAnalysis 
+              <EmotionAnalysis
                 emotion={analysisData.emotion}
-                confidence={analysisData.confidence}
+                confidence={analysisData.emotion_confidence}
                 emotionProbs={analysisData.emotion_probs}
               />
-              <UrgencyAnalysis 
-                urgencyLevel={analysisData.urgency_level}
+              <UrgencyAnalysis
+                urgencyLevel={analysisData.urgency}
                 category={analysisData.category}
-                percentage={analysisData.percentage}
+                summary={analysisData.summary}
               />
             </>
           )}

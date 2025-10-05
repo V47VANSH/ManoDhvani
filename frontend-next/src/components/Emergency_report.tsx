@@ -20,10 +20,19 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
 // Props interface
+interface ReportSegment {
+  speaker: string;
+  start: number;
+  end: number;
+  transcript: string;
+  emotion: string;
+  confidence: number;
+}
+
 interface EmergencyCallReportProps {
   call_sid: string;
-  timestamp: string;
-  name: string;
+  timestamp: string | null;
+  name: string | null;
   transcript: string;
   majorEmotion: string;
   emotionProbs: Record<string, number>;
@@ -31,10 +40,15 @@ interface EmergencyCallReportProps {
   category: string;
   urgency: string;
   status: string;
-  audioUrl: string;
-  waveformUrl: string;
-  spectrogramUrl: string;
+  // GridFS media is fetched on demand and a report can legitimately have none,
+  // e.g. when storage failed but the analysis succeeded.
+  audioUrl: string | null;
+  waveformUrl: string | null;
+  spectrogramUrl: string | null;
   attendedBy?: string | null;
+  segments?: ReportSegment[];
+  summary?: string;
+  warnings?: string[];
 }
 
 const emotionColors: Record<string, string> = {
@@ -84,8 +98,8 @@ const EmergencyCallReport: React.FC<EmergencyCallReportProps> = ({
       margin: { top: 28 },
       body: [
         ["Call ID", call_sid],
-        ["Timestamp", timestamp],
-        ["Caller Name", name],
+        ["Timestamp", timestamp ?? "Unknown"],
+        ["Caller Name", name ?? "Unknown"],
         ["Category", category],
         ["Urgency", urgency],
         ["Status", status],
@@ -96,9 +110,13 @@ const EmergencyCallReport: React.FC<EmergencyCallReportProps> = ({
       theme: "grid",
       styles: { cellPadding: 2 },
     });
-    doc.text("Transcript:", 14, doc.lastAutoTable.finalY + 8);
+    // jspdf-autotable records where the table ended on the document, but its
+    // type augmentation is not picked up through this import style.
+    const finalY =
+      (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 40;
+    doc.text("Transcript:", 14, finalY + 8);
     doc.setFont("helvetica", "normal");
-    doc.text(transcript, 14, doc.lastAutoTable.finalY + 16, { maxWidth: 182 });
+    doc.text(transcript, 14, finalY + 16, { maxWidth: 182 });
     doc.save(`${call_sid}_report.pdf`);
   };
 
@@ -133,7 +151,7 @@ const EmergencyCallReport: React.FC<EmergencyCallReportProps> = ({
       <Divider sx={{ mb: 2 }} />
 
       <Grid container spacing={2}>
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <Box mb={2}>
             <Typography variant="subtitle1" color="text.secondary">
               Call Details
@@ -306,7 +324,7 @@ const EmergencyCallReport: React.FC<EmergencyCallReportProps> = ({
         </Grid>
 
         {emotionProbs && Object.keys(emotionProbs).length > 0 && (
-          <Grid item xs={12} md={6}>
+          <Grid size={{ xs: 12, md: 6 }}>
             <Box mb={2}>
               <Typography variant="subtitle1" color="text.secondary">
                 Emotion Probabilities

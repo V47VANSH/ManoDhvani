@@ -1,17 +1,32 @@
 'use client';
 
+import { API_BASE_URL, WS_BASE_URL, type FullReport } from '@/services/api';
+
 import { useState, useRef } from 'react';
+
+// One message from /ws/live-recording.
+interface LiveChunk {
+  chunk: number;
+  timestamp: string;
+  transcript: string;
+  emotion: string;
+  confidence: number;
+  emotion_probs: Record<string, number>;
+}
 import EmergencyCallReport from '@/components/Emergency_report';
 import NewReport from '@/components/NewReport';
+import EmotionAnalysis from '@/components/EmotionAnalysis';
+import TranscriptDisplay from '@/components/TranscriptDisplay';
 
 export default function Test() {
  
   const [isRunning, setIsRunning] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [liveMessages, setLiveMessages] = useState<string[]>([]);
-  const [liveResult, setLiveResult] = useState<any>(null);
+  const [liveResult, setLiveResult] = useState<LiveChunk | null>(null);
   const [isRecording, setIsRecording] = useState(false);
-  const [uploadResults, setUploadResults] = useState<any>(null);
+  const [uploadResults, setUploadResults] = useState<FullReport | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -28,17 +43,19 @@ export default function Test() {
       const formData = new FormData();
       formData.append('file', selectedFile);
       
-      const response = await fetch('http://localhost:8000/upload-audio', {
+      const response = await fetch(`${API_BASE_URL}/upload-audio`, {
         method: 'POST',
         body: formData,
       });
       
       if (!response.ok) throw new Error('Upload failed');
       
-      const result = await response.json();
+      const result: FullReport = await response.json();
       setUploadResults(result);
+      setUploadError(null);
     } catch (error) {
-      setUploadResults({ error: error instanceof Error ? error.message : 'Upload failed' });
+      setUploadResults(null);
+      setUploadError(error instanceof Error ? error.message : 'Upload failed');
     } finally {
       setIsRunning(false);
     }
@@ -60,7 +77,7 @@ export default function Test() {
       setLiveMessages([]);
       
       // Initialize WebSocket
-      wsRef.current = new WebSocket('ws://localhost:8000/ws/live-recording');
+      wsRef.current = new WebSocket(`${WS_BASE_URL}/ws/live-recording`);
       
       wsRef.current.onopen = () => {
         console.log('WebSocket connected');
@@ -187,23 +204,35 @@ export default function Test() {
             </div>
           </div>
 
+          {uploadError && (
+            <div
+              role="alert"
+              className="mt-6 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+            >
+              <strong className="font-medium">Upload failed.</strong> {uploadError}
+            </div>
+          )}
+
           {uploadResults && (
             <div className="mt-6">
               <EmergencyCallReport
-                call_sid={uploadResults.call_sid || 'N/A'}
-                timestamp={uploadResults.timestamp || new Date().toISOString()}
-                name={uploadResults.from_no || 'Unknown'}
-                transcript={uploadResults.transcript || ''}
-                majorEmotion={uploadResults.emotion || 'Unknown'}
-                emotionProbs={uploadResults.emotion_probs || {}}
-                confidence={uploadResults.confidence || 0}
-                category={uploadResults.category || 'emergency'}
-                urgency={uploadResults.urgency || 'unknown'}
-                status={uploadResults.processing_status || 'pending'}
-                audioUrl={uploadResults.audioUrl || uploadResults.audio || ''}
-                waveformUrl={uploadResults.waveformUrl || uploadResults.waveform || ''}
-                spectrogramUrl={uploadResults.spectrogramUrl || uploadResults.spectrogram || ''}
+                call_sid={uploadResults.call_sid}
+                timestamp={uploadResults.timestamp}
+                name={uploadResults.name}
+                transcript={uploadResults.transcript}
+                majorEmotion={uploadResults.emotion}
+                emotionProbs={uploadResults.emotion_probs}
+                confidence={uploadResults.emotion_confidence}
+                category={uploadResults.category}
+                urgency={uploadResults.urgency}
+                status={uploadResults.status}
+                audioUrl={uploadResults.media?.audio ?? null}
+                waveformUrl={uploadResults.media?.waveform ?? null}
+                spectrogramUrl={uploadResults.media?.spectrogram ?? null}
                 attendedBy={uploadResults.attended_by}
+                segments={uploadResults.segments}
+                summary={uploadResults.summary}
+                warnings={uploadResults.warnings}
               />
             </div>
           )}
@@ -212,8 +241,8 @@ export default function Test() {
             <div className="mt-6">
               <NewReport
                 call_sid={uploadResults.call_sid}
-                timestamp={uploadResults.timestamp}
-                from_no={uploadResults.from_no}
+                timestamp={uploadResults.timestamp ?? undefined}
+                from_no={uploadResults.from_no ?? undefined}
                 segments={uploadResults.segments}
                 events={uploadResults.events}
               />
@@ -223,24 +252,20 @@ export default function Test() {
           {liveResult && (
             <div className="mt-6">
               <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-3">
-                Live Report
+                Latest Live Chunk (#{liveResult.chunk})
               </h3>
-              <EmergencyCallReport
-                call_sid={liveResult.call_id || `live-${Date.now()}`}
-                timestamp={liveResult.timestamp || new Date().toISOString()}
-                name={liveResult.caller_name || 'Live Caller'}
-                transcript={liveResult.transcript || ''}
-                majorEmotion={liveResult.emotion || 'Unknown'}
-                emotionProbs={liveResult.emotion_probs || {}}
-                confidence={liveResult.confidence || 0}
-                category={liveResult.category || 'emergency'}
-                urgency={liveResult.urgency || 'unknown'}
-                status={liveResult.status || 'active'}
-                audioUrl={liveResult.audio_url || ''}
-                waveformUrl={liveResult.waveform_url || ''}
-                spectrogramUrl={liveResult.spectrogram_url || ''}
-                attendedBy={liveResult.attended_by}
-              />
+              <div className="grid gap-4 md:grid-cols-2">
+                <TranscriptDisplay
+                  transcript={liveResult.transcript}
+                  isLoading={false}
+                  isLive
+                />
+                <EmotionAnalysis
+                  emotion={liveResult.emotion}
+                  confidence={liveResult.confidence}
+                  emotionProbs={liveResult.emotion_probs}
+                />
+              </div>
             </div>
           )}
 

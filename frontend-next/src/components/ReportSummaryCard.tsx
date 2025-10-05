@@ -1,34 +1,40 @@
 import React from "react";
 
+import type { ReportSummary } from "@/services/api";
+
 interface Props {
-  report: {
-    call_sid: string;
-    name: string;
-    urgency: string;
-    category: string;
-    status: string;
-    timestamp: string;
-  };
+  report: ReportSummary;
+}
+
+// Keys must match URGENCIES in manodhvani/pipeline/classification.py. The old
+// map keyed off "high"/"medium"/"low" and so never matched "critical",
+// "moderate" or "non_emergency".
+const URGENCY_COLORS: Record<string, string> = {
+  critical: "#dc2626",
+  high: "#ef4444",
+  moderate: "#f59e0b",
+  low: "#10b981",
+  non_emergency: "#6b7280",
+};
+
+// Matches STATUS_PENDING / STATUS_ATTENDED in manodhvani/storage/schema.py.
+const STATUS_COLORS: Record<string, string> = {
+  pending: "#f59e0b",
+  attended: "#10b981",
+};
+
+function humanise(value: string | null | undefined): string {
+  if (!value) return "Unknown";
+  const spaced = value.replace(/_/g, " ");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
 export default function ReportSummaryCard({ report }: Props) {
-  const getUrgencyColor = (urgency: string) => {
-    switch (urgency.toLowerCase()) {
-      case 'high': return '#ef4444';
-      case 'medium': return '#f59e0b';
-      case 'low': return '#10b981';
-      default: return '#6b7280';
-    }
-  };
+  const getUrgencyColor = (urgency: string | null | undefined) =>
+    URGENCY_COLORS[(urgency ?? "").toLowerCase()] ?? "#6b7280";
 
-  const getStatusColor = (status: string) => {
-    switch (status.toLowerCase()) {
-      case 'resolved': return '#10b981';
-      case 'in progress': return '#3b82f6';
-      case 'pending': return '#f59e0b';
-      default: return '#6b7280';
-    }
-  };  return (
+  const getStatusColor = (status: string | null | undefined) =>
+    STATUS_COLORS[(status ?? "").toLowerCase()] ?? "#6b7280";  return (
     <div
       style={{
         border: "1px solid #e5e7eb",
@@ -115,7 +121,7 @@ export default function ReportSummaryCard({ report }: Props) {
               boxShadow: `0 4px 12px ${getUrgencyColor(report.urgency)}40`,
               border: "2px solid rgba(255,255,255,0.2)"
             }}>
-              {report.urgency}
+              {humanise(report.urgency)}
             </span>
             
             <span style={{
@@ -128,7 +134,7 @@ export default function ReportSummaryCard({ report }: Props) {
               boxShadow: `0 4px 12px ${getStatusColor(report.status)}40`,
               border: "2px solid rgba(255,255,255,0.2)"
             }}>
-              {report.status}
+              {humanise(report.status)}
             </span>
           </div>
 
@@ -144,7 +150,7 @@ export default function ReportSummaryCard({ report }: Props) {
               color: "#6366f1",
               fontWeight: 600
             }}>
-              {report.category}
+              {humanise(report.category)}
             </span>
           </p>
           
@@ -156,7 +162,7 @@ export default function ReportSummaryCard({ report }: Props) {
             fontWeight: 500,
             opacity: 0.8
           }}>
-            📅 {new Date(report.timestamp).toLocaleString()}
+            📅 {report.timestamp ? new Date(report.timestamp).toLocaleString() : "Unknown time"}
           </p>        </div>
       </div>
     </div>

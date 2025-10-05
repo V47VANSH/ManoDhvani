@@ -1,12 +1,14 @@
 'use client';
 
+import { API_BASE_URL } from '@/services/api';
+
 import { useState } from 'react';
 
 export default function Settings() {
   const [settings, setSettings] = useState({
     autoSave: true,
     debugMode: false,
-    apiEndpoint: 'http://localhost:8000',
+    apiEndpoint: API_BASE_URL,
     confidenceThreshold: 0.7,
   });
 
