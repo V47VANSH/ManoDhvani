@@ -1,0 +1,50 @@
+# Keep the build context small: it is sent to the daemon in full, and this
+# repository has gigabytes of audio and virtualenv sitting next to the source.
+
+.git/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Secrets never belong in an image layer.
+.env
+.env.*
+!.env.example
+
+node_modules/
+frontend-next/node_modules/
+frontend-next/.next/
+frontend-next/out/
+
+# Weights are mounted, not copied (see docker-compose.yml).
+models/
+*.h5
+*.keras
+*.pt
+*.pth
+
+# Datasets and generated media.
+AudioWAV/
+Audio_files_1/
+audio_files/
+recordings/
+fetched_files/
+data/
+archive/
+assets/
+*.wav
+*.mp3
+*.mp4
+*.opus
+*.flac
+*.m4a
+*.csv
+*.pdf
+
+tests/
+.github/
+docs/

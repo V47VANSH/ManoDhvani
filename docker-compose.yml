@@ -1,0 +1,111 @@
+# ManoDhvani, whole stack.
+#
+#   cp .env.example .env     # fill in HF_TOKEN
+#   docker compose up --build
+#
+#   dashboard  http://localhost:3000
+#   API docs   http://localhost:8000/docs
+#
+# First start is slow: the API downloads Whisper and pyannote weights, and the
+# `ollama-pull` job downloads ~3 GB of Gemma. Both land in named volumes, so it
+# happens once.
+#
+# Not included: the Keras emotion weights. They are mounted from ./models —
+# see `uv run manodhvani-setup-models`. Without them the emotion stage reports
+# "unknown" and every other stage still runs.
+
+name: manodhvani
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    # Not published by default: nothing outside this network needs it, and an
+    # unauthenticated Mongo on a host port is how databases get found. Add a
+    # ports: entry if you want to point Compass at it.
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # One-shot: pulls the model, then exits. The API waits for it to complete so
+  # the first classification does not race a 3 GB download.
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama: {condition: service_healthy}
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    volumes:
+      - ollama-models:/root/.ollama
+    entrypoint: ["ollama"]
+    command: ["pull", "${OLLAMA_MODEL:-gemma3:4b}"]
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mongo: {condition: service_healthy}
+      ollama-pull: {condition: service_completed_successfully}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      # Service names, not localhost: each container has its own loopback.
+      MONGO_URI: mongodb://mongo:27017
+      OLLAMA_HOST: http://ollama:11434
+      MONGO_DB: ${MONGO_DB:-emergency_calls}
+      MONGO_COLLECTION: ${MONGO_COLLECTION:-call_reports}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:4b}
+      WHISPER_MODEL: ${WHISPER_MODEL:-base}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      # Diarization is skipped without this; see the README.
+      HF_TOKEN: ${HF_TOKEN:-}
+      # Telephony stays off unless these are set.
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+    volumes:
+      # Read-only: the container has no business rewriting your weights.
+      - ./models:/app/models:ro
+      # Whisper/pyannote/HF downloads, so they survive a container rebuild.
+      - model-cache:/home/app/.cache
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+      args:
+        # Baked into the client bundle at build time. This is the URL the
+        # BROWSER uses, so it is the host's address, not the compose service.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+
+volumes:
+  mongo-data:
+  ollama-models:
+  model-cache:
