@@ -35,7 +35,7 @@ bin/
 *.zip
 data/ffmpeg.exe
 
-# ─── ML model weights (fetch via scripts/download_models.py) ─────────────
+# ─── ML model weights (see: uv run manodhvani-setup-models) ──────────────
 models/
 *.h5
 *.keras
@@ -57,8 +57,15 @@ fetched_files/
 *.opus
 *.flac
 *.m4a
-!components/ambulance_siren.wav
+!src/manodhvani/dashboard/components/ambulance_siren.wav
 !tests/fixtures/*.wav
+
+# ─── Build artefacts ─────────────────────────────────────────────────────
+frontend-next/.next/
+frontend-next/out/
+coverage.xml
+.coverage
+htmlcov/
 
 # ─── Generated data / reports ────────────────────────────────────────────
 audio_features.csv
