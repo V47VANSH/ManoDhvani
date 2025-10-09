@@ -46,7 +46,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 USER nextjs
 EXPOSE 3000
 
+# 127.0.0.1, not localhost: the standalone server binds IPv4 only, and
+# localhost resolves to ::1 first inside the container, so a localhost probe
+# is refused even though the port mapping works from outside.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD wget --quiet --spider http://localhost:3000/ || exit 1
+    CMD wget --quiet --spider http://127.0.0.1:3000/ || exit 1
 
 CMD ["node", "server.js"]
