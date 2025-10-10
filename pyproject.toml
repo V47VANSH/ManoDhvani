@@ -38,6 +38,8 @@ dependencies = [
     "python-multipart>=0.0.20",
     "websockets>=15.0.1",
     "pymongo>=4.13.1",
+    # Talks to the model services when a stage is deployed separately.
+    "httpx>=0.28.0",
     "twilio>=9.6.2",
     "python-dotenv>=1.0.1",
     # Dashboard

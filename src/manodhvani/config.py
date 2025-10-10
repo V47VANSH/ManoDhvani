@@ -64,6 +64,43 @@ def _env_bool(name: str, *, default: bool = False) -> bool:
     return value.lower() in {"1", "true", "yes", "on"}
 
 
+@dataclass(frozen=True)
+class StageConfig:
+    """Where one model stage runs, and how to reach it if it is not here.
+
+    Read from `<NAME>_BACKEND`, `<NAME>_URL`, `<NAME>_TOKEN` and the two
+    reliability knobs. The default is always `local`, so a checkout with no
+    extra configuration behaves exactly as it did before any of this existed.
+    """
+
+    name: str
+    backend: str
+    url: str | None = None
+    token: str | None = None
+    timeout: float = 120.0
+    max_attempts: int = 3
+
+    @property
+    def is_remote(self) -> bool:
+        return self.backend not in {"local", "ollama"}
+
+
+def _stage(
+    name: str, *, default_backend: str = "local", default_timeout: float = 120.0
+) -> StageConfig:
+    prefix = name.upper()
+    return StageConfig(
+        name=name,
+        backend=(_env(f"{prefix}_BACKEND", default=default_backend) or default_backend).lower(),
+        url=_env(f"{prefix}_URL"),
+        # Falls back to HF_TOKEN so a set of Hugging Face Spaces needs one
+        # credential rather than one per stage.
+        token=_env(f"{prefix}_TOKEN", "HF_TOKEN", "hf_token"),
+        timeout=float(_env(f"{prefix}_TIMEOUT", default=str(default_timeout))),
+        max_attempts=int(_env(f"{prefix}_MAX_ATTEMPTS", default="3")),
+    )
+
+
 @dataclass(frozen=True, repr=False)
 class Settings:
     # Storage
@@ -105,6 +142,22 @@ class Settings:
         default_factory=lambda: _env("YAMNET_HANDLE", default="https://tfhub.dev/google/yamnet/1")
     )
     models_dir: Path = field(default_factory=lambda: ROOT / _env("MODELS_DIR", default="models"))
+
+    # Model backends. Each stage runs in-process by default and can be moved
+    # behind an HTTP service without touching the pipeline; see providers/.
+    transcription: StageConfig = field(default_factory=lambda: _stage("transcription"))
+    diarization: StageConfig = field(
+        # Diarization is the slowest stage, so a remote one gets longer.
+        default_factory=lambda: _stage("diarization", default_timeout=300.0)
+    )
+    emotion: StageConfig = field(default_factory=lambda: _stage("emotion"))
+    classification: StageConfig = field(
+        default_factory=lambda: _stage("classification", default_backend="ollama")
+    )
+    # Model name for the openai backend; the ollama backend uses OLLAMA_MODEL.
+    classification_model: str = field(
+        default_factory=lambda: _env("CLASSIFICATION_MODEL", default="gpt-4o-mini")
+    )
 
     # API server
     api_host: str = field(default_factory=lambda: _env("API_HOST", default="0.0.0.0"))
