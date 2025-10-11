@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from manodhvani import __version__
+from manodhvani import __version__, providers
 from manodhvani.config import settings
 from manodhvani.storage import repository
 from manodhvani.storage.schema import utcnow
@@ -34,6 +34,9 @@ async def ready() -> dict:
             "telephony": "configured" if settings.twilio_account_sid else "disabled",
             "public_base_url": "set" if settings.public_base_url else "unset",
         },
+        # Which implementation each ML stage is wired to. Read from
+        # configuration, so asking does not load a model or open a connection.
+        "backends": providers.describe_backends(),
         "timestamp": utcnow().isoformat(),
     }
 

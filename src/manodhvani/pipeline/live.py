@@ -3,6 +3,11 @@
 Where `batch` diarizes and renders plots, this does the two things that are
 worth doing while someone is still on the line — transcribe, and read the
 caller's emotional state — and returns fast enough to be run per chunk.
+
+Like the batch pipeline it goes through `manodhvani.providers`, so the same
+models serve both paths wherever they happen to be deployed. Note that a remote
+backend adds a network round trip per chunk, which matters more here than in
+the batch path: keep the service close, or leave these stages local.
 """
 
 from __future__ import annotations
@@ -13,7 +18,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any
 
-from manodhvani.pipeline import emotion, transcription
+from manodhvani import providers
+from manodhvani.providers.base import AudioRef, EmotionPrediction
 from manodhvani.storage.schema import utcnow
 
 logger = logging.getLogger(__name__)
@@ -55,9 +61,10 @@ def analyse_chunk(audio_path: str, call_sid: str | None = None) -> ChunkAnalysis
         logger.debug("Skipping %d-byte chunk", size)
         return None
 
+    audio = AudioRef.from_path(audio_path)
+
     try:
-        y, sr = transcription.load_audio(audio_path)
-        transcript = transcription.transcribe_array(y, sr)
+        transcript = providers.get_transcriber().transcribe(audio).text
     except Exception:
         logger.exception("Could not transcribe live chunk")
         return None
@@ -66,12 +73,12 @@ def analyse_chunk(audio_path: str, call_sid: str | None = None) -> ChunkAnalysis
         return None
 
     try:
-        prediction = emotion.predict_from_file(audio_path)
+        prediction = providers.get_emotion_recogniser(whole_call=True).predict(audio)
     except Exception:
         # The transcript is the more useful half; keep it and be explicit that
         # the emotion is unknown rather than reporting a default as a reading.
         logger.exception("Emotion classification failed for live chunk")
-        prediction = emotion.unknown()
+        prediction = EmotionPrediction.unknown()
 
     return ChunkAnalysis(
         transcript=transcript,

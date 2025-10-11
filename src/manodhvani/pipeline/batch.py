@@ -4,9 +4,15 @@
                           |                                     +-> LLM -> report
                           +-> whole-call transcript ------------+
 
+Every stage goes through `manodhvani.providers`, so each model may be running
+in this process or behind an HTTP service without any change here. Audio is
+passed as an `AudioRef`, which converts between arrays, bytes and paths lazily —
+a local backend gets the array it wants with no encoding, a remote one gets WAV
+bytes encoded once.
+
 Every stage degrades rather than aborts. A call that could not be diarized is
-still worth transcribing and classifying; a missing emotion model should not
-lose the transcript. Stage failures are recorded on the report under
+still worth transcribing and classifying; an unreachable emotion service should
+not lose the transcript. Stage failures are recorded on the report under
 ``warnings`` so a dispatcher can see the analysis was partial instead of
 reading a confident-looking but empty result.
 """
@@ -18,8 +24,10 @@ from pathlib import Path
 
 from pydub import AudioSegment
 
-from manodhvani.pipeline import classification, diarization, emotion, transcription
+from manodhvani import providers
+from manodhvani.pipeline import transcription
 from manodhvani.pipeline.visualisation import visualise_audio
+from manodhvani.providers.base import AudioRef, EmotionPrediction
 from manodhvani.storage import repository
 from manodhvani.storage.schema import Report, Segment, utcnow
 from manodhvani.utils.audio import segment_to_array
@@ -59,20 +67,29 @@ def analyse_recording(
     if y is None:
         raise ValueError(f"Could not decode audio file: {audio_path}")
 
+    # One AudioRef for the whole call, so the decode above is not repeated and
+    # a remote backend encodes the WAV body once however many stages want it.
+    audio = AudioRef.from_path(audio_path)
+
     # The whole-call transcript. Kept separate from the per-segment ones below
     # so a diarization failure cannot take the transcript down with it.
-    report.transcript = _stage("transcription", warnings, "", transcription.transcribe_array, y, sr)
+    report.transcript = _stage(
+        "transcription", warnings, "", lambda: providers.get_transcriber().transcribe(audio).text
+    )
 
-    report.segments = _stage("diarization", warnings, [], _analyse_segments, audio_path)
+    report.segments = _stage("diarization", warnings, [], lambda: _analyse_segments(audio_path))
 
     whole_call = _stage(
-        "emotion", warnings, emotion.unknown(), emotion.predict_from_file, audio_path
+        "emotion",
+        warnings,
+        EmotionPrediction.unknown(),
+        lambda: providers.get_emotion_recogniser(whole_call=True).predict(audio),
     )
     report.emotion = whole_call.label
     report.emotion_confidence = whole_call.confidence
     report.emotion_probs = whole_call.probabilities
 
-    result = classification.classify_emergency(report.transcript)
+    result = providers.get_classifier().classify(report.transcript)
     if "error" in result:
         warnings.append(f"classification: {result['error']}")
     report.category = result["category"]
@@ -98,23 +115,24 @@ def _analyse_segments(audio_path: str) -> list[Segment]:
     whole call in one list that every segment held a reference to, so after the
     loop finished every segment reported every other segment's predictions.
     """
-    turns = diarization.run_diarization(audio_path)
+    turns = providers.get_diarizer().diarize(AudioRef.from_path(audio_path))
     if not turns:
         return []
 
     audio = AudioSegment.from_file(audio_path)
+    transcriber = providers.get_transcriber()
     segments: list[Segment] = []
 
     for turn in turns:
-        start_ms, end_ms = int(turn["start"] * 1000), int(turn["end"] * 1000)
+        start_ms, end_ms = int(turn.start * 1000), int(turn.end * 1000)
         chunk = audio[start_ms:end_ms]
         if len(chunk) == 0:
             continue
 
-        y_chunk, sr_chunk = segment_to_array(chunk)
+        chunk_audio = AudioRef.from_array(*segment_to_array(chunk))
 
         try:
-            text = transcription.transcribe_array(y_chunk, sr_chunk)
+            text = transcriber.transcribe(chunk_audio).text
         except Exception:
             logger.exception("Could not transcribe segment %s", turn)
             text = ""
@@ -122,9 +140,9 @@ def _analyse_segments(audio_path: str) -> list[Segment]:
         label, confidence = _segment_emotion(chunk)
         segments.append(
             Segment(
-                speaker=turn["speaker"],
-                start=turn["start"],
-                end=turn["end"],
+                speaker=turn.speaker,
+                start=turn.start,
+                end=turn.end,
                 transcript=text,
                 emotion=label,
                 confidence=confidence,
@@ -136,11 +154,12 @@ def _analyse_segments(audio_path: str) -> list[Segment]:
 
 def _segment_emotion(chunk: AudioSegment) -> tuple[str, float]:
     """Dominant emotion for one turn, averaged over sub-chunks if it is long."""
-    windows = _split(chunk)
+    recogniser = providers.get_emotion_recogniser(whole_call=False)
+
     predictions = []
-    for window in windows:
+    for window in _split(chunk):
         try:
-            predictions.append(emotion.predict_from_array(*segment_to_array(window)))
+            predictions.append(recogniser.predict(AudioRef.from_array(*segment_to_array(window))))
         except Exception:
             logger.exception("Emotion prediction failed for a segment")
 
@@ -194,10 +213,10 @@ def _store_media(report: Report, audio_path: str, y, sr: int, warnings: list[str
         warnings.append(f"visualisation: {exc}")
 
 
-def _stage(name: str, warnings: list[str], fallback, func, *args):
+def _stage(name: str, warnings: list[str], fallback, func):
     """Run one stage, recording a warning and falling back if it raises."""
     try:
-        return func(*args)
+        return func()
     except Exception as exc:
         logger.exception("Stage %r failed", name)
         warnings.append(f"{name}: {type(exc).__name__}: {exc}")

@@ -157,7 +157,13 @@ def _clean(value: Any) -> str:
     return str(value).strip() if value is not None else ""
 
 
-def _normalise(parsed: dict[str, Any]) -> dict[str, Any]:
+def normalise(parsed: dict[str, Any]) -> dict[str, Any]:
+    """Coerce a parsed response into the report's fields.
+
+    Public because every classification backend shares it — a remote model is
+    no more trustworthy about the category vocabulary than a local one, so the
+    same validation runs whichever produced the JSON.
+    """
     category = _clean(parsed.get("category")).lower()
     urgency = _clean(parsed.get("urgency")).lower()
 
@@ -186,8 +192,10 @@ def _normalise(parsed: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _fallback(reason: str) -> dict[str, Any]:
+def fallback(reason: str) -> dict[str, Any]:
     """What to store when the LLM is unreachable or unparseable.
+
+    Shared with the remote backends for the same reason as normalise().
 
     Category is "unclassified" rather than a guess: a report that silently
     claims to be `other`/`moderate` is indistinguishable from one the model
@@ -209,17 +217,17 @@ def classify_emergency(text: str) -> dict[str, Any]:
     losing the call, and the reason is recorded under ``error``.
     """
     if not text or not text.strip():
-        return _fallback("empty transcript")
+        return fallback("empty transcript")
 
     try:
         response = _get_chain().invoke({"text": preprocess_text(text)}).strip()
     except Exception as exc:
         logger.exception("Ollama request failed")
-        return _fallback(f"{type(exc).__name__}: {exc}")
+        return fallback(f"{type(exc).__name__}: {exc}")
 
     parsed = extract_json(response)
     if parsed is None:
         logger.error("No JSON object in LLM response: %r", response[:300])
-        return _fallback("no JSON object in LLM response")
+        return fallback("no JSON object in LLM response")
 
-    return _normalise(parsed)
+    return normalise(parsed)

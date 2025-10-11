@@ -49,6 +49,11 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.warning("Could not reach MongoDB at startup; see /health/ready", exc_info=True)
 
+    from manodhvani import providers
+
+    for stage, info in providers.describe_backends().items():
+        logger.info("Stage %s -> %s", stage, info)
+
     if not settings.twilio_account_sid:
         logger.info("Twilio credentials not set — telephony routes will refuse calls.")
     if not settings.public_base_url:
@@ -59,6 +64,10 @@ async def lifespan(app: FastAPI):
     # Best effort: the process is going away regardless.
     with suppress(Exception):
         repository.get_client().close()
+    with suppress(Exception):
+        from manodhvani import providers
+
+        providers.reset()
 
 
 def create_app() -> FastAPI:
