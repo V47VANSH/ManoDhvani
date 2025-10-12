@@ -1,0 +1,8 @@
+# Pinned to the versions the main package resolves to, so a service and the
+# pipeline it replaces behave identically.
+fastapi>=0.115.12
+uvicorn[standard]>=0.34.3
+python-multipart>=0.0.20
+openai-whisper @ git+https://github.com/openai/whisper.git@main
+torch>=2.6.0
+numpy>=1.26.0,<2.2.0

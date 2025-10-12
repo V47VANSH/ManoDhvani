@@ -1,0 +1,10 @@
+fastapi>=0.115.12
+uvicorn[standard]>=0.34.3
+python-multipart>=0.0.20
+# tf-keras tracks TensorFlow's minor version; a mismatched pair fails at import.
+tensorflow>=2.19.0,<2.20
+tf-keras>=2.19.0,<2.20
+librosa>=0.11.0
+numpy>=1.26.0,<2.2.0
+# Only used when HF_MODEL_REPO is set.
+huggingface-hub>=0.26.0
