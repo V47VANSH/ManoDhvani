@@ -103,3 +103,29 @@ def legacy_report() -> dict:
         "status": "pending",
         "attended_by": None,
     }
+
+
+@pytest.fixture
+def stage():
+    """Build a StageConfig, for pointing a stage at a fake backend."""
+    from manodhvani.config import StageConfig
+
+    def make(
+        name: str,
+        backend: str,
+        url: str | None = None,
+        *,
+        token: str | None = None,
+        max_attempts: int = 3,
+    ) -> StageConfig:
+        return StageConfig(
+            name=name, backend=backend, url=url, token=token, max_attempts=max_attempts
+        )
+
+    return make
+
+
+@pytest.fixture
+def no_sleep(monkeypatch):
+    """Remove the retry backoff so a retry test runs in milliseconds."""
+    monkeypatch.setattr("manodhvani.providers.http.time.sleep", lambda _seconds: None)
