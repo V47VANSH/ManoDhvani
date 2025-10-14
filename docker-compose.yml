@@ -80,6 +80,21 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       # Diarization is skipped without this; see the README.
       HF_TOKEN: ${HF_TOKEN:-}
+      # Where each ML stage runs. Default is in-process; set these to move a
+      # model onto one of the services below, a Hugging Face Space, or an API.
+      TRANSCRIPTION_BACKEND: ${TRANSCRIPTION_BACKEND:-local}
+      TRANSCRIPTION_URL: ${TRANSCRIPTION_URL:-}
+      TRANSCRIPTION_TOKEN: ${TRANSCRIPTION_TOKEN:-}
+      DIARIZATION_BACKEND: ${DIARIZATION_BACKEND:-local}
+      DIARIZATION_URL: ${DIARIZATION_URL:-}
+      DIARIZATION_TOKEN: ${DIARIZATION_TOKEN:-}
+      EMOTION_BACKEND: ${EMOTION_BACKEND:-local}
+      EMOTION_URL: ${EMOTION_URL:-}
+      EMOTION_TOKEN: ${EMOTION_TOKEN:-}
+      CLASSIFICATION_BACKEND: ${CLASSIFICATION_BACKEND:-ollama}
+      CLASSIFICATION_URL: ${CLASSIFICATION_URL:-}
+      CLASSIFICATION_TOKEN: ${CLASSIFICATION_TOKEN:-}
+      CLASSIFICATION_MODEL: ${CLASSIFICATION_MODEL:-}
       # Telephony stays off unless these are set.
       TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
@@ -104,6 +119,64 @@ services:
       - api
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
+
+  # --- Model services -------------------------------------------------------
+  # Off by default; `docker compose --profile services up` starts them and
+  # points the API at them, which is the same wiring as a remote deployment
+  # without the network. See services/README.md.
+
+  transcription:
+    profiles: [services]
+    build:
+      context: ./services/transcription
+    restart: unless-stopped
+    environment:
+      WHISPER_MODEL: ${WHISPER_MODEL:-base}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-}
+    volumes:
+      - model-cache:/home/user/.cache
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:7860/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  diarization:
+    profiles: [services]
+    build:
+      context: ./services/diarization
+    restart: unless-stopped
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-}
+    volumes:
+      - model-cache:/home/user/.cache
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:7860/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  emotion:
+    profiles: [services]
+    build:
+      context: ./services/emotion
+    restart: unless-stopped
+    environment:
+      MODELS_DIR: /models
+      HF_MODEL_REPO: ${HF_MODEL_REPO:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-}
+    volumes:
+      - ./models:/models:ro
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:7860/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
 
 volumes:
   mongo-data:

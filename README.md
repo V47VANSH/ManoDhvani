@@ -51,6 +51,54 @@ transcribed and classified; a missing emotion model does not lose the transcript
 is recorded on the report under `warnings`, so a partial analysis is visibly partial rather
 than looking like a confident empty result.
 
+## Deploying the models separately
+
+Every ML stage runs in the API process by default, and every one of them can be
+moved behind an HTTP service without touching the pipeline. The pipeline talks
+to `manodhvani.providers`, which resolves each stage to a backend at runtime:
+
+```
+                   TRANSCRIPTION_BACKEND=local          TRANSCRIPTION_BACKEND=manodhvani
+                             │                                     │
+   pipeline ──► providers ───┼──► Whisper in this process          └──► POST /v1/transcribe
+                             │                                          on a Space, a container,
+                             └──► ...                                   or anywhere else
+```
+
+| Stage | Backends | |
+|---|---|---|
+| `TRANSCRIPTION_BACKEND` | `local`, `manodhvani`, `hf-inference` | Whisper |
+| `DIARIZATION_BACKEND` | `local`, `manodhvani` | pyannote |
+| `EMOTION_BACKEND` | `local`, `manodhvani`, `hf-inference` | the two Keras models |
+| `CLASSIFICATION_BACKEND` | `ollama`, `manodhvani`, `openai` | Gemma, or any OpenAI-compatible API |
+
+Each takes `<STAGE>_URL`, `<STAGE>_TOKEN`, `<STAGE>_TIMEOUT` and
+`<STAGE>_MAX_ATTEMPTS`. They are independent, so mixing is the normal case —
+put diarization on a GPU Space, keep the rest in-process:
+
+```bash
+DIARIZATION_BACKEND=manodhvani
+DIARIZATION_URL=https://you-manodhvani-diarization.hf.space
+DIARIZATION_TOKEN=hf_...
+```
+
+The deployable services live in [`services/`](services/) — one directory per
+model, each a FastAPI app with a Dockerfile and Hugging Face Space front matter,
+ready to push. `GET /health/ready` reports which backend each stage is using.
+
+To run the split topology locally, with containers standing in for Spaces:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.services.yml \
+               --profile services up --build
+```
+
+Remote calls retry with backoff on 5xx, because free-tier Spaces sleep and
+answer 503 for up to a minute while they wake. A stage that stays unreachable
+degrades the report rather than failing it, same as a missing model file.
+
+---
+
 There are two front ends over the same pipeline:
 
 - **the FastAPI service** (`manodhvani.api`) — file uploads, live browser recording over a
@@ -216,6 +264,7 @@ collection keeps working without a migration.
 | `src/manodhvani/pipeline/` | One module per stage: `diarization`, `transcription`, `emotion`, `classification`, `visualisation` |
 | `src/manodhvani/pipeline/batch.py` | Completed recording → stored report |
 | `src/manodhvani/pipeline/live.py` | One chunk of an in-progress call |
+| `src/manodhvani/providers/` | Backend selection: one local and one HTTP implementation per stage |
 | `src/manodhvani/storage/` | Report schema and MongoDB/GridFS access |
 | `src/manodhvani/api/` | FastAPI app, routes, serialisation, live-call state |
 | `src/manodhvani/dashboard/` | Streamlit app and its analysis components |
@@ -223,6 +272,7 @@ collection keeps working without a migration.
 | `src/manodhvani/utils/` | ffmpeg bootstrap, audio conversion |
 | `frontend-next/` | Next.js 15 dashboard |
 | `tests/` | Unit tests; no MongoDB, Ollama or weights needed |
+| `services/` | The models as standalone deployments (Hugging Face Spaces, containers) |
 | `docker/` | API and frontend images |
 | `archive/` | Earlier experiments, prototypes and training notebooks — nothing imports these |
 
@@ -247,7 +297,7 @@ regenerates them from RAVDESS and CREMA-D.
 
 ```bash
 uv sync                  # includes the dev group
-uv run pytest            # 112 tests, no external services
+uv run pytest            # 174 tests, no external services
 uv run ruff check src tests
 uv run ruff format src tests
 ```
@@ -268,6 +318,12 @@ Docker images on every push and pull request.
   restart resume work instead of losing it.
 - Live-call state is in-process. Running more than one API replica would need it in Redis;
   the finished reports are in MongoDB either way.
+- Moving a stage to a remote backend adds a network round trip per call to it. That is
+  noise next to a multi-minute batch analysis and is not noise in the live path, where a
+  chunk arrives every ten seconds — keep live-path stages local or nearby.
+- The services duplicate the feature extraction rather than importing it, because a Space
+  is its own repository. `tests/test_service_contract.py` asserts the constants match, so a
+  drift fails CI rather than silently returning different answers.
 - Diarization is the slowest stage by a wide margin, and the two emotion models disagree
   about how many classes there are (8 vs 6) — the labels are reconciled, but a segment scored
   by one model is not directly comparable to a whole call scored by the other.

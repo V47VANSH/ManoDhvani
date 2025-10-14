@@ -46,10 +46,10 @@ jobs:
         run: uv sync --frozen
 
       - name: Lint
-        run: uv run ruff check src tests main.py app.py
+        run: uv run ruff check src tests services main.py app.py
 
       - name: Check formatting
-        run: uv run ruff format --check src tests main.py app.py
+        run: uv run ruff format --check src tests services main.py app.py
 
       # The default selection needs no MongoDB, no Ollama and no model weights.
       # Anything that does is marked `integration` and deselected in conftest.
@@ -123,3 +123,28 @@ jobs:
           push: false
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
+
+  model-services:
+    name: Model service images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [transcription, diarization, emotion]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Each service is pushed to its own Hugging Face Space, so each has to
+      # build standalone from its own directory as the context.
+      - name: Build ${{ matrix.service }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: services/${{ matrix.service }}
+          push: false
+          cache-from: type=gha,scope=svc-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=svc-${{ matrix.service }}

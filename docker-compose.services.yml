@@ -1,0 +1,39 @@
+# Split topology: every model runs as its own service instead of inside the API.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.services.yml \
+#                  --profile services up --build
+#
+# This is the same wiring as deploying the models to Hugging Face Spaces — the
+# API reaches them over HTTP through `manodhvani.providers` either way — with
+# container names in place of Space URLs. Run it before pushing a Space to
+# check the contract without the network in the way.
+#
+# Compose cannot set environment conditionally on a profile, which is why this
+# is an override file rather than something baked into docker-compose.yml.
+
+services:
+  api:
+    environment:
+      TRANSCRIPTION_BACKEND: manodhvani
+      TRANSCRIPTION_URL: http://transcription:7860
+      DIARIZATION_BACKEND: manodhvani
+      DIARIZATION_URL: http://diarization:7860
+      EMOTION_BACKEND: manodhvani
+      EMOTION_URL: http://emotion:7860
+      # Classification already speaks HTTP, so it stays on Ollama. To use a
+      # hosted model instead:
+      #   CLASSIFICATION_BACKEND: openai
+      #   CLASSIFICATION_URL: https://api.openai.com/v1
+      #   CLASSIFICATION_TOKEN: sk-...
+      #   CLASSIFICATION_MODEL: gpt-4o-mini
+    depends_on:
+      # Waiting on health matters more here than in the default stack: a
+      # service that has not finished pulling its weights answers 503, and
+      # although the client retries, failing the first upload of a fresh stack
+      # looks like a bug rather than a cold start.
+      transcription:
+        condition: service_healthy
+      diarization:
+        condition: service_healthy
+      emotion:
+        condition: service_healthy
