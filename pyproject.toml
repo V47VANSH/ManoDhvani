@@ -57,6 +57,7 @@ Repository = "https://github.com/V47VANSH/ManoDhvani"
 [project.scripts]
 manodhvani-api = "manodhvani.api.app:run"
 manodhvani-setup-models = "manodhvani.scripts.setup_models:main"
+manodhvani-deploy = "manodhvani.scripts.deploy_spaces:main"
 
 [dependency-groups]
 dev = [

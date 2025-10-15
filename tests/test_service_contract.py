@@ -46,6 +46,34 @@ def constants(path: Path) -> dict:
     return found
 
 
+def logical_lines(path: Path):
+    """Yield (line number, instruction) with continuations joined, comments dropped.
+
+    Mirrors how Docker reads a Dockerfile: a trailing backslash continues the
+    instruction, and a line that is *only* a comment is stripped before the
+    join — which is exactly why a comment in the middle of one is not.
+    """
+    lines = path.read_text(encoding="utf-8").splitlines()
+    buffer: list[str] = []
+    start = 0
+
+    for number, raw in enumerate(lines, start=1):
+        stripped = raw.strip()
+        if not buffer and (not stripped or stripped.startswith("#")):
+            continue
+        if not buffer:
+            start = number
+
+        buffer.append(raw)
+        if not raw.rstrip().endswith("\\"):
+            joined = " ".join(part.rstrip().rstrip("\\").strip() for part in buffer)
+            yield start, joined
+            buffer = []
+
+    if buffer:
+        yield start, " ".join(part.rstrip().rstrip("\\").strip() for part in buffer)
+
+
 @pytest.fixture(scope="module")
 def emotion_service() -> dict:
     return constants(SERVICES / "emotion" / "app.py")
@@ -121,6 +149,24 @@ class TestEveryServiceFollowsTheContract:
         dockerfile = (SERVICES / service / "Dockerfile").read_text(encoding="utf-8")
         assert "127.0.0.1" in dockerfile
         assert "http://localhost" not in dockerfile
+
+    @pytest.mark.parametrize("service", ["transcription", "diarization", "emotion"])
+    def test_env_instructions_have_no_embedded_comment(self, service):
+        """Docker joins a multi-line instruction before parsing its tokens.
+
+        A `#` anywhere inside an ENV — on its own continuation line or trailing
+        one — is then read as a key=value pair, and the whole build dies with
+        "Syntax error - can't find = in #". Nothing short of an actual build
+        catches it, which is how three unbuildable Dockerfiles got committed.
+        """
+        path = SERVICES / service / "Dockerfile"
+
+        for number, instruction in logical_lines(path):
+            keyword = instruction.split(maxsplit=1)[0].upper()
+            if keyword == "ENV" and "#" in instruction:
+                pytest.fail(
+                    f"{service}/Dockerfile:{number} ENV contains a comment: {instruction[:120]}"
+                )
 
     @pytest.mark.parametrize("service", ["transcription", "diarization", "emotion"])
     def test_does_not_import_the_main_package(self, service):
